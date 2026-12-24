@@ -47,7 +47,8 @@ CREATE TABLE IF NOT EXISTS entries (
   kind        TEXT DEFAULT 'note',         -- note | result | decision | blocker
   text        TEXT NOT NULL,
   actor       TEXT DEFAULT 'me',
-  session_id  TEXT DEFAULT ''
+  session_id  TEXT DEFAULT '',
+  turn_id     TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
@@ -56,7 +57,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   session_id  TEXT,
   cwd         TEXT,
   started_at  TEXT,
-  ended_at    TEXT
+  ended_at    TEXT,
+  provider    TEXT NOT NULL DEFAULT 'claude'
 );
 
 CREATE TABLE IF NOT EXISTS deals (
@@ -97,3 +99,13 @@ CREATE INDEX IF NOT EXISTS idx_tasks_project ON tasks(project_id, status);
 CREATE INDEX IF NOT EXISTS idx_tasks_parent  ON tasks(parent_id);
 CREATE INDEX IF NOT EXISTS idx_entries_proj  ON entries(project_id, ts);
 CREATE INDEX IF NOT EXISTS idx_sessions_sid  ON sessions(session_id);
+
+-- Only event identifiers and tool categories; no prompts, commands, or transcripts.
+CREATE TABLE IF NOT EXISTS codex_turn_events (
+  session_id TEXT NOT NULL,
+  turn_id TEXT NOT NULL,
+  tool_use_id TEXT NOT NULL,
+  project_id INTEGER REFERENCES projects(id) ON DELETE CASCADE,
+  tool_kind TEXT NOT NULL,
+  PRIMARY KEY(session_id, turn_id, tool_use_id)
+);

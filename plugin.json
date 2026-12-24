@@ -1,0 +1,34 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "agent-hq",
+  "version": "0.2.0",
+  "description": "Local project memory, task coordination and dashboard for Codex and Claude Code.",
+  "author": {
+    "name": "Denis Romanov"
+  },
+  "homepage": "https://github.com/romanov-d/agent-hq",
+  "repository": "https://github.com/romanov-d/agent-hq",
+  "license": "MIT",
+  "keywords": [
+    "memory",
+    "agent",
+    "mcp",
+    "developer-tools"
+  ],
+  "extensions": {
+    "com.openai": {
+      "hooks": "./hooks/codex-hooks.json",
+      "interface": {
+        "displayName": "Agent HQ",
+        "shortDescription": "Shared local project memory and task board",
+        "developerName": "Denis Romanov",
+        "category": "Productivity",
+        "capabilities": [
+          "Read",
+          "Write"
+        ],
+        "websiteURL": "https://github.com/romanov-d/agent-hq"
+      }
+    }
+  }
+}

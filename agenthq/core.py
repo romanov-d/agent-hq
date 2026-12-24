@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 SCHEMA = os.path.join(HERE, "schema.sql")
-SCHEMA_VERSION = "1"
+SCHEMA_VERSION = "2"
 
 TASK_STATUSES = ("todo", "doing", "review", "blocked", "done", "drop")
 OPEN_STATUSES = ("todo", "doing", "review", "blocked")
@@ -25,7 +25,7 @@ DEAL_STAGES = ("lead", "talk", "proposal", "won", "invoiced", "paid", "lost")
 # Files that mark a folder as a project worth tracking.
 MARKERS = (".git", "package.json", "pyproject.toml", "requirements.txt", "Cargo.toml",
            "go.mod", "project.godot", "pubspec.yaml", "Gemfile", "composer.json",
-           "deno.json", "CLAUDE.md", "setup.py", "build.gradle", "Package.swift")
+           "deno.json", "CLAUDE.md", "AGENTS.md", "setup.py", "build.gradle", "Package.swift")
 
 
 # ---------------------------------------------------------------- basics
@@ -44,7 +44,7 @@ def today():
 
 def connect(path=None):
     path = path or db_path()
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     conn = sqlite3.connect(path, timeout=5)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
@@ -57,8 +57,25 @@ def connect(path=None):
         with open(SCHEMA, encoding="utf-8") as f:
             conn.executescript(f.read())
         conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES ('schema', ?)",
-                     (SCHEMA_VERSION,))
+                     ("1",))
         conn.commit()
+    # Serialize additive migrations: several agents may start simultaneously.
+    if not ver or ver[0] != SCHEMA_VERSION:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            if "provider" not in {r[1] for r in conn.execute("PRAGMA table_info(sessions)")}:
+                conn.execute("ALTER TABLE sessions ADD COLUMN provider TEXT NOT NULL DEFAULT 'claude'")
+            if "turn_id" not in {r[1] for r in conn.execute("PRAGMA table_info(entries)")}:
+                conn.execute("ALTER TABLE entries ADD COLUMN turn_id TEXT NOT NULL DEFAULT ''")
+            conn.execute("""CREATE TABLE IF NOT EXISTS codex_turn_events (
+                session_id TEXT NOT NULL, turn_id TEXT NOT NULL, tool_use_id TEXT NOT NULL,
+                project_id INTEGER REFERENCES projects(id) ON DELETE CASCADE,
+                tool_kind TEXT NOT NULL, PRIMARY KEY(session_id, turn_id, tool_use_id))""")
+            conn.execute("INSERT OR REPLACE INTO meta(key,value) VALUES ('schema',?)", (SCHEMA_VERSION,))
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
     return conn
 
 
@@ -110,7 +127,7 @@ def project_root(cwd):
     path = _norm(cwd)
     first = None
     while path and path != "/" and not _too_broad(path):
-        if os.path.isdir(os.path.join(path, ".git")):
+        if os.path.exists(os.path.join(path, ".git")):
             return path
         if first is None and is_project_dir(path):
             first = path
@@ -276,6 +293,8 @@ def forget_project(conn, pid):
         conn.execute("INSERT OR REPLACE INTO ignored (path, at) VALUES (?, ?)", (p["path"], now()))
     conn.execute("UPDATE tasks SET project_id = NULL WHERE project_id = ?", (pid,))
     conn.execute("UPDATE entries SET project_id = NULL WHERE project_id = ?", (pid,))
+    conn.execute("UPDATE sessions SET project_id = NULL WHERE project_id = ?", (pid,))
+    conn.execute("UPDATE deals SET project_id = NULL WHERE project_id = ?", (pid,))
     conn.execute("UPDATE projects SET parent_id = NULL WHERE parent_id = ?", (pid,))
     conn.execute("DELETE FROM projects WHERE id = ?", (pid,))
     conn.commit()
@@ -321,7 +340,9 @@ def add_task(conn, title, project_id=None, parent_id=None, priority=2, due=None,
         par = conn.execute("SELECT project_id FROM tasks WHERE id = ?", (parent_id,)).fetchone()
         if not par:
             raise ValueError(f"no parent task #{parent_id}")
-        project_id = project_id or par["project_id"]
+        if project_id is not None and project_id != par["project_id"]:
+            raise ValueError("parent belongs to another project")
+        project_id = par["project_id"]
     if due and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", due):
         raise ValueError("due must be YYYY-MM-DD")
     t = now()
@@ -337,6 +358,20 @@ def add_task(conn, title, project_id=None, parent_id=None, priority=2, due=None,
 
 TASK_FIELDS = ("title", "body", "status", "priority", "assignee", "due", "blocked_by",
                "project_id", "parent_id", "position")
+
+
+def claim_task(conn, tid, assignee):
+    """Claim an unassigned todo atomically; do not steal work from another agent."""
+    assignee = (assignee or "").strip()
+    if not assignee:
+        raise ValueError("claim requires an assignee")
+    cur = conn.execute("UPDATE tasks SET status='doing', assignee=?, started_at=COALESCE(started_at,?) "
+                       "WHERE id=? AND status='todo' AND (assignee='' OR assignee IS NULL OR assignee=?)",
+                       (assignee, now(), tid, assignee))
+    conn.commit()
+    if cur.rowcount != 1:
+        raise ValueError("task unavailable: already claimed, assigned, or not todo")
+    return get_task(conn, tid)
 
 
 def get_task(conn, tid):
@@ -388,19 +423,23 @@ def list_tasks(conn, project_id=None, statuses=OPEN_STATUSES, limit=200):
 
 # ---------------------------------------------------------------- journal
 
-def log(conn, text, kind="note", project_id=None, task_id=None, actor="me", session_id=""):
+def log(conn, text, kind="note", project_id=None, task_id=None, actor="me", session_id="", turn_id=""):
     text = (text or "").strip()
     if not text:
         raise ValueError("entry text is empty")
     if kind not in ENTRY_KINDS:
         raise ValueError(f"kind must be one of {ENTRY_KINDS}")
-    if task_id and not project_id:
+    if task_id:
         r = conn.execute("SELECT project_id FROM tasks WHERE id = ?", (task_id,)).fetchone()
-        project_id = r["project_id"] if r else None
+        if not r:
+            raise ValueError("unknown task")
+        if project_id is not None and project_id != r["project_id"]:
+            raise ValueError("task belongs to another project")
+        project_id = r["project_id"]
     t = now()
-    cur = conn.execute("INSERT INTO entries (ts, project_id, task_id, kind, text, actor, session_id)"
-                       " VALUES (?,?,?,?,?,?,?)",
-                       (t, project_id, task_id, kind, text, actor, session_id or ""))
+    cur = conn.execute("INSERT INTO entries (ts, project_id, task_id, kind, text, actor, session_id, turn_id)"
+                       " VALUES (?,?,?,?,?,?,?,?)",
+                       (t, project_id, task_id, kind, text, actor, session_id or "", turn_id or ""))
     if project_id:
         if kind == "result":
             conn.execute("UPDATE projects SET note = ?, updated_at = ? WHERE id = ?",

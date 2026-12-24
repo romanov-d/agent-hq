@@ -2,12 +2,12 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Agent HQ</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='32' height='32' rx='9' fill='%23D97757'/%3E%3Crect x='8' y='9' width='16' height='3.4' rx='1.7' fill='%23fff'/%3E%3Crect x='8' y='14.3' width='11' height='3.4' rx='1.7' fill='%23fff' opacity='.85'/%3E%3Crect x='8' y='19.6' width='6.5' height='3.4' rx='1.7' fill='%23fff' opacity='.65'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='32' height='32' rx='9' fill='%23258675'/%3E%3Crect x='8' y='9' width='16' height='3.4' rx='1.7' fill='%23fff'/%3E%3Crect x='8' y='14.3' width='11' height='3.4' rx='1.7' fill='%23fff' opacity='.85'/%3E%3Crect x='8' y='19.6' width='6.5' height='3.4' rx='1.7' fill='%23fff' opacity='.65'/%3E%3C/svg%3E">
 <style>
 :root{
   --bg:#0B0B0C;--panel:#151517;--panel-2:#1C1C1F;--line:#26262A;--hover:#202024;
   --ink:#F4F4F5;--ink-2:#B6B6BB;--ink-3:#85858C;--ink-4:#5C5C63;
-  --accent:#D97757;--accent-soft:#2A1A14;--blue:#6E8CFF;--blue-soft:#151B36;
+  --accent:#258675;--accent-soft:#102C29;--blue:#6E8CFF;--blue-soft:#151B36;
   --green:#3CCB7F;--green-soft:#0E2418;--amber:#E8B04B;--amber-soft:#2A2110;
   --red:#F06A6A;--red-soft:#2C1414;--violet:#A78BFA;--violet-soft:#1E1833;
   --r:10px;--r-lg:14px;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;
@@ -16,12 +16,12 @@
 @media (prefers-color-scheme:light){:root:not([data-theme="dark"]){
   --bg:#F7F7F5;--panel:#FFFFFF;--panel-2:#F1F1EE;--line:#E5E5E0;--hover:#EFEFEA;
   --ink:#18181B;--ink-2:#45454B;--ink-3:#6E6E76;--ink-4:#9C9CA3;
-  --accent-soft:#FBE9E1;--blue-soft:#E7ECFF;--green-soft:#E1F6EA;--amber-soft:#FBF0D9;
+  --accent-soft:#DFF3EE;--blue-soft:#E7ECFF;--green-soft:#E1F6EA;--amber-soft:#FBF0D9;
   --red-soft:#FCE4E4;--violet-soft:#EEE8FF}}
 :root[data-theme="light"]{
   --bg:#F7F7F5;--panel:#FFFFFF;--panel-2:#F1F1EE;--line:#E5E5E0;--hover:#EFEFEA;
   --ink:#18181B;--ink-2:#45454B;--ink-3:#6E6E76;--ink-4:#9C9CA3;
-  --accent-soft:#FBE9E1;--blue-soft:#E7ECFF;--green-soft:#E1F6EA;--amber-soft:#FBF0D9;
+  --accent-soft:#DFF3EE;--blue-soft:#E7ECFF;--green-soft:#E1F6EA;--amber-soft:#FBF0D9;
   --red-soft:#FCE4E4;--violet-soft:#EEE8FF}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans);-webkit-font-smoothing:antialiased}
@@ -97,7 +97,8 @@ h2{font-size:15px;margin:0;font-weight:600}
 .tc .tt{font-size:13.5px;margin-bottom:8px}
 .tc .meta{gap:8px}
 .av{width:20px;height:20px;border-radius:50%;display:inline-grid;place-items:center;font:600 10px var(--mono);background:var(--panel);border:1px solid var(--line);color:var(--ink-2)}
-.av.claude{background:var(--accent);color:#fff;border-color:var(--accent)}
+.av.codex{background:#087f68;color:#fff;border-color:#087f68}
+.av.claude{background:var(--panel-2);color:var(--ink-2);border-color:var(--line)}
 .prio{font:600 11px var(--mono)} .p0{color:var(--red)} .p1{color:var(--amber)} .p2{color:var(--ink-4)} .p3{color:var(--ink-4);opacity:.6}
 .filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
 table{width:100%;border-collapse:collapse}
@@ -130,11 +131,11 @@ td.sub{padding-left:34px}
 #snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
 .wrap{position:relative;z-index:1}
 header{background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
-@media (max-width:1100px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.two{grid-template-columns:1fr}}
-@media (max-width:640px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.wrap{padding:0 14px 60px}header{margin:0 -14px 18px;padding:0 14px;gap:10px}.logo span{display:none}.fields{grid-template-columns:1fr}td.hm,th.hm{display:none}}
+@media (max-width:1100px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.two{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.wrap{padding:0 14px 60px}header{margin:0 -14px 18px;padding:0 14px;gap:10px}.logo span{display:none}.fields{grid-template-columns:1fr}td.hm,th.hm{display:none}.row{flex-wrap:wrap;gap:6px}.row .t{flex:1 1 50%;white-space:normal}.row .small{max-width:100%;overflow-wrap:anywhere}.ch{flex-wrap:wrap}.quick{flex-wrap:wrap}.quick input{min-width:0;max-width:100%;flex:1 1 130px}.pgrid{grid-template-columns:minmax(0,1fr)}.card{min-width:0;overflow-wrap:anywhere}}
 </style></head>
 <body>
-<div class="wrap"><header><div class="logo"><svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#D97757"/><rect x="8" y="9" width="16" height="3.4" rx="1.7" fill="#fff"/><rect x="8" y="14.3" width="11" height="3.4" rx="1.7" fill="#fff" opacity=".85"/><rect x="8" y="19.6" width="6.5" height="3.4" rx="1.7" fill="#fff" opacity=".65"/></svg><span>Agent HQ</span></div><nav id="nav"></nav>
+<div class="wrap"><header><div class="logo"><svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#258675"/><rect x="8" y="9" width="16" height="3.4" rx="1.7" fill="#fff"/><rect x="8" y="14.3" width="11" height="3.4" rx="1.7" fill="#fff" opacity=".85"/><rect x="8" y="19.6" width="6.5" height="3.4" rx="1.7" fill="#fff" opacity=".65"/></svg><span>Agent HQ</span></div><nav id="nav"></nav>
 <button class="btn sm" id="snowbtn" title="Snow">❄</button><button class="btn sm" id="theme" title="Theme">◐</button></header><main id="app"><p class="muted">Loading…</p></main></div>
 <canvas id="snow" aria-hidden="true"></canvas><div id="shade"></div><aside id="drawer"></aside>
 <script>
@@ -163,7 +164,7 @@ const money=(v,c)=>(c&&c!=='USD'?'':'$')+Math.round(v||0).toLocaleString('en-US'
 const isOpen=t=>['todo','doing','review','blocked'].includes(t.status);
 const kids=t=>S.tasks.filter(x=>x.parent_id===t.id);
 const pill=(cls,txt)=>'<span class="pill '+cls+'">'+esc(txt)+'</span>';
-const av=a=>a?'<span class="av'+(a==='claude'?' claude':'')+'" title="'+esc(a)+'">'+esc(a[0].toUpperCase())+'</span>':'';
+const av=a=>a?'<span class="av'+(a==='claude'?' claude':a==='codex'?' codex':'')+'" title="'+esc(a)+'">'+esc(a[0].toUpperCase())+'</span>':'';
 const dueTag=t=>{if(!t.due||!isOpen(t))return'';const c=t.due<S.today?'over':t.due<=shift(2)?'soon':'faint';
   return '<span class="small num '+c+'">'+esc(t.due.slice(5))+'</span>'};
 function toast(m){const d=document.createElement('div');d.className='toast';d.textContent=m;document.body.append(d);setTimeout(()=>d.remove(),2200)}
@@ -230,7 +231,9 @@ function Overview(){
   const c=S.cost||{total:0,by_day:{}};
   const k=(l,v,sub)=>'<div class="card kpi"><div class="l">'+l+'</div><div class="v">'+v+'</div><div class="small faint">'+sub+'</div></div>';
   const days=[];for(let i=29;i>=0;i--)days.push(shift(-i));
-  const mx=Math.max(1,...days.map(d=>c.by_day[d]||0));
+  const sessions=S.sessions.filter(s=>s.provider==='codex');
+  const perDay=d=>sessions.filter(s=>day(s.started_at)===d).length;
+  const mx=Math.max(1,...days.map(perDay));
   const results=S.entries.filter(e=>e.kind==='result').slice(0,8);
   const upcoming=S.tasks.filter(t=>isOpen(t)&&t.due).sort((a,b)=>a.due.localeCompare(b.due)).slice(0,8);
   return '<div class="top"><div><div class="muted small">'+new Date().toDateString()+'</div><h1>Overview</h1></div></div>'
@@ -239,13 +242,13 @@ function Overview(){
    +k('In progress',doing.length,new Set(doing.map(t=>t.project_id)).size+' projects')
    +k('Needs you',needs.length,needs.filter(t=>t.status==='blocked').length+' blocked · '+needs.filter(t=>t.status==='review').length+' review')
    +k('Overdue',over.length,over.length?'oldest '+over.map(t=>t.due).sort()[0]:'all on time')
-   +k('Agent spend',c.loading?'…':money(c.total),c.loading?'reading transcripts':(c.calls||0).toLocaleString('en-US')+' calls · 30d')
+   +k('Codex sessions',sessions.length,sessions.filter(s=>!s.ended_at).length+' open · recorded sessions')
    +k('Open pipeline',money(pipe),S.deals.filter(d=>d.next_at&&d.next_at<S.today&&!['paid','lost'].includes(d.stage)).length+' follow-ups late')
    +'</div><div class="grid two">'
    +'<div class="card"><div class="ch"><h2>Needs you</h2><span class="small faint">blocked and waiting for review</span></div><div class="list">'
    +(needs.length?needs.slice(0,10).map(taskRow).join(''):'<div class="empty">Nothing is waiting on you.</div>')+'</div></div>'
-   +'<div class="card"><div class="ch"><h2>Agent spend per day</h2><span class="small faint num">'+money(c.total)+' / 30d</span></div>'
-   +'<div class="bars">'+days.map(d=>'<i style="height:'+((c.by_day[d]||0)/mx*100).toFixed(1)+'%" title="'+d+': '+money(c.by_day[d]||0)+'"></i>').join('')+'</div></div>'
+   +'<div class="card"><div class="ch"><h2>Codex sessions per day</h2><span class="small faint num">'+days.reduce((n,d)=>n+perDay(d),0)+' / 30d</span></div>'
+   +'<div class="bars">'+days.map(d=>'<i style="height:'+(perDay(d)/mx*100).toFixed(1)+'%" title="'+d+': '+perDay(d)+' sessions'+'"></i>').join('')+'</div></div>'
    +'<div class="card"><div class="ch"><h2>Recently shipped</h2></div>'
    +(results.length?results.map(entryHtml).join(''):'<div class="empty">No result entries yet. Agents write them after each chunk of work.</div>')+'</div>'
    +'<div class="card"><div class="ch"><h2>Coming up</h2></div><div class="list">'
@@ -275,7 +278,7 @@ function Projects(){
       +'<div class="sm">'+(esc(p.summary)||'<span class="faint">No summary yet</span>')+'</div>'
       +(ts.length?'<div class="prog"><i style="width:'+pct+'%"></i></div>':'')
       +'<div class="meta">'+pill('plain',SECT[p.section]||p.section)+'<span>'+op+' open</span>'
-      +(ts.length?'<span>'+pct+'%</span>':'')+(cost[p.id]?'<span class="num">'+money(cost[p.id])+'</span>':'')
+      +(ts.length?'<span>'+pct+'%</span>':'')
       +'<span style="margin-left:auto">'+ago(p.updated_at)+'</span></div></div>'};
   return '<div class="top"><div><h1>Projects</h1><div class="muted">'+S.projects.filter(p=>p.status==='active').length+' active · '
     +S.projects.filter(p=>p.status==='done').length+' done</div></div>'
@@ -284,7 +287,7 @@ function Projects(){
       .map(([k,n])=>'<button class="'+(psec===k?'on':'')+'" onclick="psec=\''+k+'\';render()">'+n+' <span class="num">'+count(k)+'</span></button>').join('')+'</div>'
     +groups.map(([st,n])=>{const g=l.filter(p=>p.status===st);if(!g.length)return'';
       return '<div class="grp"><h2>'+n+'</h2>'+pill('plain',g.length)+'</div><div class="grid pgrid">'+g.map(card).join('')+'</div>'}).join('')
-    +(l.length?'':'<div class="empty">No projects here yet. Run <code>/agent-hq:onboard</code> in Claude Code to import your repos.</div>');
+    +(l.length?'':'<div class="empty">No projects here yet. Run <code>agent-hq scan --add</code> to import your repos.</div>');
 }
 
 /* ---------- tasks ---------- */
@@ -363,7 +366,7 @@ function taskDrawer(){
     +'<input class="dt" value="'+esc(t.title)+'" onchange="'+set('title')+'">'
     +'<div class="fields"><label>Status</label>'+fieldSel('s',Object.entries(TST),t.status,set('status'))
     +'<label>Priority</label>'+fieldSel('p',[[0,'P0 urgent'],[1,'P1 this week'],[2,'P2 normal'],[3,'P3 someday']],t.priority,set('priority'))
-    +'<label>Assignee</label><input value="'+esc(t.assignee)+'" placeholder="me, claude, agent name" onchange="'+set('assignee')+'">'
+    +'<label>Assignee</label><input value="'+esc(t.assignee)+'" placeholder="me, codex, claude, agent name" onchange="'+set('assignee')+'">'
     +'<label>Due</label><input type="date" value="'+esc(t.due||'')+'" onchange="'+set('due')+'">'
     +'<label>Project</label>'+fieldSel('pr',[['','Inbox']].concat(S.projects.filter(p=>p.status!=='archive').map(p=>[p.id,p.name])),t.project_id,set('project_id'))
     +(t.status==='blocked'?'<label>Waiting for</label><input value="'+esc(t.blocked_by)+'" onchange="'+set('blocked_by')+'">':'')
@@ -387,7 +390,7 @@ function projectDrawer(){
     +'<label>Kind</label>'+fieldSel('k',[['own','Own product'],['client','Client work']],p.kind,set('kind'))
     +(p.kind==='client'?'<label>Client</label><input value="'+esc(p.client)+'" onchange="'+set('client')+'">':'')
     +'<label>Summary</label><input value="'+esc(p.summary)+'" onchange="'+set('summary')+'">'
-    +'<label>Agent spend</label><span class="num">'+(cost?money(cost)+' / 30d':'—')+'</span></div>'
+    +'<label>Legacy Claude estimate</label><span class="num">'+(cost?money(cost)+' / 30d':'—')+'</span></div>'
     +'<label class="small muted">Where we left off</label><div class="card" style="margin:6px 0 18px;white-space:pre-wrap;color:var(--ink-2)">'+(esc(p.note)||'<span class="faint">Nothing yet</span>')+'</div>'
     +'<div class="ch"><h2>Open tasks</h2><button class="btn sm" onclick="F.project=\''+p.id+'\';view=\'Tasks\';closeDrawer();render()">Open board</button></div>'
     +'<div class="list">'+(ts.filter(isOpen).filter(t=>!t.parent_id).map(taskRow).join('')||'<div class="empty">No open tasks.</div>')+'</div>'
@@ -439,18 +442,22 @@ function dealDrawer(){
 function addDeal(f){act({action:'deal_add',client:f.c.value,amount:+f.a.value||0,next_action:f.n.value,next_at:f.d.value,stage:'lead'},'Deal added')}
 
 /* ---------- agents ---------- */
+let agentFilter="codex";
 function Agents(){
   const c=S.cost||{total:0,by_project:{},by_day:{},calls:0};
   const rowsC=Object.entries(c.by_project).sort((a,b)=>b[1]-a[1]);
   const mx=Math.max(1,...rowsC.map(r=>r[1]));
-  const sess=S.sessions.slice(0,40);
+  const count=provider=>S.sessions.filter(s=>(s.provider||'claude')===provider).length;
+  const sess=S.sessions.filter(s=>!agentFilter||(s.provider||'claude')===agentFilter).slice(0,40);
+  const provider=s=>s.provider==='codex'?'<span class="pill" style="color:var(--ink);background:var(--accent-soft);border:1px solid var(--accent)">Codex</span>':'<span class="pill">Claude Code</span>';
   const dur=s=>{if(!s.ended_at)return'<span class="pill s-doing">open</span>';const m=(new Date(s.ended_at.replace(' ','T'))-new Date(s.started_at.replace(' ','T')))/6e4;return m<60?Math.round(m)+' min':(m/60).toFixed(1)+' h'};
-  return '<div class="top"><div><h1>Agents</h1><div class="muted">'+money(c.total)+' on '+(c.calls||0).toLocaleString('en-US')+' model calls in 30 days · prices in agenthq/prices.json</div></div></div>'
-    +'<div class="grid two" style="margin-top:0"><div class="card"><div class="ch"><h2>Spend by project</h2></div>'
+  return '<div class="top"><div><h1>Agents</h1><div class="muted">'+count('codex')+' Codex sessions · '+S.sessions.filter(s=>s.provider==='codex'&&!s.ended_at).length+' open · no inferred billing</div></div></div>'
+    +'<div class="tabs2">'+[['','All sessions'],['codex','Codex ('+count('codex')+')'],['claude','Claude Code ('+count('claude')+')']].map(([k,n])=>'<button class="'+(agentFilter===k?'on':'')+'" onclick="agentFilter=\''+k+'\';render()">'+n+'</button>').join('')+'</div>'
+    +'<div class="grid two" style="margin-top:0"><div class="card"><div class="ch"><h2>Legacy cost estimates</h2></div>'
     +(rowsC.length?'<table><tbody>'+rowsC.map(([id,v])=>{const p=proj(+id);return '<tr class="tr" '+(p?'data-proj="'+p.id+'"':'')+'><td>'+esc(p?p.name:'untracked')+'</td><td style="width:45%"><div class="prog"><i style="width:'+(v/mx*100)+'%;background:var(--accent)"></i></div></td><td class="right num">'+money(v)+'</td></tr>'}).join('')+'</tbody></table>'
-      :'<div class="empty">No transcript data yet.</div>')+'</div>'
+      :'<div class="empty">No legacy transcript data. Codex costs are not estimated.</div>')+'</div>'
     +'<div class="card"><div class="ch"><h2>Recent sessions</h2></div><table><tbody>'
-    +(sess.map(s=>{const p=proj(s.project_id);return '<tr><td>'+esc(p?p.name:(s.cwd||'').split('/').pop())+'</td><td class="muted small">'+ago(s.started_at)+'</td><td class="right small">'+dur(s)+'</td></tr>'}).join('')||'<tr><td class="empty">No sessions yet.</td></tr>')
+    +(sess.map(s=>{const p=proj(s.project_id);return '<tr><td>'+esc(p?p.name:(s.cwd||'').split('/').pop())+'</td><td>'+provider(s)+'</td><td class="muted small">'+ago(s.started_at)+'</td><td class="right small">'+dur(s)+'</td></tr>'}).join('')||'<tr><td class="empty">No sessions yet.</td></tr>')
     +'</tbody></table></div></div>';
 }
 

@@ -13,12 +13,12 @@ import traceback
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
 from agenthq import core  # noqa: E402
 
-SERVER = {"name": "agent-hq", "version": "0.1.0"}
+SERVER = {"name": "agent-hq", "version": "0.2.0"}
 ACTOR = os.environ.get("AGENTHQ_ACTOR", "claude")
 
 
 def cwd():
-    return os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
+    return os.environ.get("AGENTHQ_PROJECT_DIR") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
 
 
 def S(t, desc, **extra):
@@ -42,8 +42,13 @@ TOOLS = [
          "parent_id": S("integer", "Parent task id, to create a subtask"),
          "priority": S("integer", "0 urgent, 1 this week, 2 normal, 3 someday", minimum=0, maximum=3),
          "due": S("string", "Deadline YYYY-MM-DD"),
-         "assignee": S("string", "me, claude, or an agent name"),
+         "assignee": S("string", "me, claude, codex, or an agent name"),
          "body": S("string", "Where things are, what is known, acceptance criteria")}}},
+    {"name": "task_claim",
+     "description": "Atomically claim a todo task for one agent; fails if already taken.",
+     "inputSchema": {"type": "object", "required": ["id", "assignee"], "properties": {
+         "id": S("integer", "Task id"),
+         "assignee": S("string", "Unique agent or worker name")}}},
     {"name": "task_update",
      "description": "Change a task: status (todo, doing, review, blocked, done, drop), fields, "
                     "or append to its body. Use status=doing when starting, done when the "
@@ -56,7 +61,7 @@ TOOLS = [
          "append_body": S("string", "Append a paragraph to the body"),
          "priority": S("integer", "0..3", minimum=0, maximum=3),
          "due": S("string", "YYYY-MM-DD, empty string to clear"),
-         "assignee": S("string", "me, claude, or an agent name"),
+         "assignee": S("string", "me, claude, codex, or an agent name"),
          "blocked_by": S("string", "What we are waiting for")}}},
     {"name": "task_list",
      "description": "Open tasks of a project, or of every project with all_projects=true.",
@@ -72,7 +77,9 @@ TOOLS = [
          "text": S("string", "Plain text, enough for a teammate to continue without reading code"),
          "kind": S("string", "Entry kind", enum=list(core.ENTRY_KINDS)),
          "project": PROJECT,
-         "task_id": S("integer", "Related task id")}}},
+         "task_id": S("integer", "Related task id"),
+         "session_id": S("string", "Session ID from lifecycle hook (optional)"),
+         "turn_id": S("string", "Turn ID from Codex lifecycle hook (optional)")}}},
     {"name": "project_list",
      "description": "Projects tracked in Agent HQ with status, section and open task counts.",
      "inputSchema": {"type": "object", "properties": {
@@ -128,8 +135,12 @@ TOOLS = [
 
 
 def project(conn, ref, required=True):
+    if ACTOR == "codex" and not ref and not os.environ.get("AGENTHQ_PROJECT_DIR"):
+        if required:
+            raise ValueError("Pass the project slug shown in the Agent HQ SessionStart briefing")
+        return None
     p = core.resolve_project(conn, ref) if ref else core.ensure_project(conn, cwd())
-    if required and not p:
+    if (required or ref) and not p:
         raise ValueError("No Agent HQ project for the current folder. Pass project, or register the "
                          "folder with import_projects.")
     return p
@@ -140,11 +151,14 @@ def call(name, a):
     if name == "briefing":
         return core.briefing(conn, project(conn, a.get("project")))
     if name == "task_add":
-        p = None if a.get("parent_id") else project(conn, a.get("project"), required=False)
+        p = None if a.get("parent_id") else project(conn, a.get("project"), required=ACTOR == "codex")
         tid = core.add_task(conn, a["title"], p["id"] if p else None, a.get("parent_id"),
                             a.get("priority", 2), a.get("due") or None, a.get("assignee", ""),
                             a.get("body", ""), ACTOR)
         return f"Task #{tid} created" + (f" in {p['slug']}" if p else "")
+    if name == "task_claim":
+        t = core.claim_task(conn, int(a["id"]), a["assignee"])
+        return f"Task #{t['id']} claimed by {t['assignee']}"
     if name == "task_update":
         tid = int(a["id"])
         fields = {k: a[k] for k in ("status", "title", "body", "priority", "due", "assignee",
@@ -157,7 +171,7 @@ def call(name, a):
                      t["project_id"], tid, ACTOR)
         return f"Task #{tid} [{t['status']}] {t['title']}"
     if name == "task_list":
-        p = None if a.get("all_projects") else project(conn, a.get("project"), required=False)
+        p = None if a.get("all_projects") else project(conn, a.get("project"), required=ACTOR == "codex")
         sts = core.TASK_STATUSES if a.get("include_done") else core.OPEN_STATUSES
         ts = core.list_tasks(conn, p["id"] if p else None, sts)
         if not ts:
@@ -170,9 +184,10 @@ def call(name, a):
         p = None
         if a.get("task_id"):
             p = {"id": core.get_task(conn, a["task_id"])["project_id"]}
-        p = p or project(conn, a.get("project"), required=False)
+        p = p or project(conn, a.get("project"), required=ACTOR == "codex")
         core.log(conn, a["text"], a.get("kind", "note"), p["id"] if p else None, a.get("task_id"),
-                 ACTOR, os.environ.get("CLAUDE_SESSION_ID", ""))
+                 ACTOR, a.get("session_id") or os.environ.get("CLAUDE_SESSION_ID", ""),
+                 a.get("turn_id", ""))
         return f"Logged ({a.get('kind', 'note')})"
     if name == "project_list":
         q = "SELECT p.*, (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.status IN" \

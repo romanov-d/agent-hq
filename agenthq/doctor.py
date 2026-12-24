@@ -20,12 +20,12 @@ def run(conn):
     line(True, f"Database {core.db_path()}")
     n = conn.execute("SELECT COUNT(*) FROM projects").fetchone()[0]
     line(True if n else None, f"{n} projects tracked",
-         "" if n else "Run /agent-hq:onboard in Claude Code, or `agent-hq scan --add`")
+         "" if n else "Run `agent-hq scan --add` or start a tracked project")
 
-    last = conn.execute("SELECT started_at FROM sessions ORDER BY id DESC LIMIT 1").fetchone()
+    last = conn.execute("SELECT started_at,provider FROM sessions ORDER BY id DESC LIMIT 1").fetchone()
     line(True if last else None,
-         f"Hooks fired, last session started {last[0]}" if last else "No sessions recorded yet",
-         "" if last else "Start a new Claude Code session with the plugin enabled, then re-run doctor")
+         f"Hooks fired, last {last[1]} session started {last[0]}" if last else "No sessions recorded yet",
+         "" if last else "Start a Codex or Claude Code session with hooks enabled, then re-run doctor")
 
     srv = os.path.join(core.HERE, "mcp_server.py")
     try:
@@ -44,5 +44,6 @@ def run(conn):
     tr = os.path.expanduser("~/.claude/projects")
     line(True if os.path.isdir(tr) else None, "Claude Code transcripts found (agent cost works)"
          if os.path.isdir(tr) else "No ~/.claude/projects folder: agent cost will be empty")
+    print("\nCodex usage is tracked as sessions, not estimated billing.")
     print("\nAll good." if ok else "\nSomething is off, see FAIL lines above.")
     return 0 if ok else 1

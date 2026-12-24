@@ -13,7 +13,7 @@ The project is picked from the current folder, so most commands need no -p.
   agent-hq p ls | agent-hq p add [PATH] | agent-hq p set SLUG --status done --section game ...
   agent-hq scan [ROOT ...] [--add]   find project folders on disk
   agent-hq d add CLIENT AMOUNT [--stage talk] | agent-hq d move ID STAGE | agent-hq d pay ID AMOUNT
-  agent-hq cost [--days 30]          what agents cost, per project
+  agent-hq cost [--days 30]          estimated Claude Code cost, per project
   agent-hq ui [--port 7788]          open the dashboard
   agent-hq doctor                    check the installation
 """
@@ -68,6 +68,11 @@ def cmd_t_add(conn, args):
           (f" (subtask of #{args.parent})" if args.parent else ""))
 
 
+def cmd_claim(conn, args):
+    t = core.claim_task(conn, args.id, args.assignee)
+    print(f"#{t['id']} claimed by {t['assignee']}")
+
+
 def cmd_t_status(status):
     def run(conn, args):
         for tid in args.ids:
@@ -105,7 +110,7 @@ def cmd_log(conn, args):
         p = {"id": core.get_task(conn, args.task)["project_id"]}
     p = p or current(conn, args, required=False)
     core.log(conn, args.text, args.kind, p["id"] if p else None, args.task, actor(args),
-             os.environ.get("CLAUDE_SESSION_ID", ""))
+             args.session_id or os.environ.get("CLAUDE_SESSION_ID", ""), args.turn_id or "")
     print(f"{C['g']}logged{C['r']} [{args.kind}]")
 
 
@@ -186,6 +191,15 @@ def cmd_ui(conn, args):
     server.serve(args.port, open_browser=not args.no_open)
 
 
+def cmd_codex_hooks(conn, args):
+    import shlex
+    path = os.path.join(os.path.dirname(core.HERE), "hooks", "codex.py")
+    cfg = {"hooks": {e: [{"hooks": [{"type": "command", "command": "python3 " + shlex.quote(path),
+                                     "timeout": 15}]}]
+                     for e in ("SessionStart", "SessionEnd", "UserPromptSubmit", "PostToolUse", "Stop")}}
+    print(json.dumps(cfg, indent=2))
+
+
 def cmd_doctor(conn, args):
     from agenthq import doctor
     sys.exit(doctor.run(conn))
@@ -195,12 +209,13 @@ def cmd_doctor(conn, args):
 
 def main():
     ap = argparse.ArgumentParser(prog="agent-hq", description="Agent HQ: memory and task tracking "
-                                 "for Claude Code projects.")
+                                 "for Codex and Claude Code projects.")
     ap.add_argument("-p", "--project", help="project slug or id (default: current folder)")
-    ap.add_argument("--actor", help="who writes: me, claude or an agent name")
+    ap.add_argument("--actor", help="who writes: me, codex, claude or an agent name")
     sub = ap.add_subparsers(dest="cmd")
 
     sub.add_parser("status").set_defaults(fn=cmd_status)
+    sub.add_parser("codex-hooks", help="print Codex hooks JSON with absolute paths").set_defaults(fn=cmd_codex_hooks)
 
     t = sub.add_parser("t", help="tasks").add_subparsers(dest="tcmd", required=True)
     a = t.add_parser("add")
@@ -211,6 +226,10 @@ def main():
     a.add_argument("-a", "--assignee")
     a.add_argument("-b", "--body")
     a.set_defaults(fn=cmd_t_add)
+    claim = t.add_parser("claim", help="claim an available task atomically")
+    claim.add_argument("id", type=int)
+    claim.add_argument("-a", "--assignee", required=True)
+    claim.set_defaults(fn=cmd_claim)
     for st, name in (("doing", "start"), ("review", "review"), ("done", "done"), ("drop", "drop"),
                      ("todo", "reopen")):
         x = t.add_parser(name)
@@ -233,6 +252,8 @@ def main():
     lg.add_argument("text")
     lg.add_argument("-k", "--kind", default="note", choices=core.ENTRY_KINDS)
     lg.add_argument("-t", "--task", type=int)
+    lg.add_argument("--session-id")
+    lg.add_argument("--turn-id")
     lg.set_defaults(fn=cmd_log)
 
     p = sub.add_parser("p", help="projects").add_subparsers(dest="pcmd", required=True)
@@ -298,6 +319,8 @@ def main():
     sub.add_parser("doctor", help="check the installation").set_defaults(fn=cmd_doctor)
 
     args = ap.parse_args()
+    if getattr(args, "fn", None) == cmd_codex_hooks:
+        return cmd_codex_hooks(None, args)
     conn = core.connect()
     try:
         (getattr(args, "fn", None) or cmd_status)(conn, args)

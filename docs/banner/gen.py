@@ -57,7 +57,7 @@ for py, row in enumerate(bits):
                 x, y = ox + px * CW + dx, oy + py * CH + dy
                 t = (x - ox) / bw                       # left to right: amber -> coral
                 light = 0.55 + 0.45 * (1 - dy / CH) - 0.15 * t + random.uniform(-.1, .1)
-                col = ["#8c3f28", "#b85538", "#D97757", "#e8946f", "#f2b48e"][
+                col = ["#145b50", "#1b7c6a", "#258675", "#6bd6c0", "#b1f5e5"][
                     max(0, min(4, int(light * 5)))]
                 grid[y][x] = (random.choice(DENSE if light > .55 else LIGHT + DENSE), col)
         # soft shadow one row below each pixel block
@@ -65,7 +65,7 @@ for py, row in enumerate(bits):
         for dx in range(CW):
             x = ox + px * CW + dx + 1
             if sy < H and grid[sy][x][1] in (None, "#3a3a40", "#6b6b73"):
-                grid[sy][x] = (random.choice(".:"), "#4a2a20")
+                grid[sy][x] = (random.choice(".:"), "#163d37")
 
 # a small task board drawn in box characters under the title
 board = [
@@ -103,7 +103,7 @@ for row in grid:
         buf += ch
     if buf:
         line += f'<span style="color:{cur}">{html.escape(buf)}</span>' if cur else html.escape(buf)
-    out.append(line)
+    out.append(line.rstrip())
 
 def page(snow=""):
     return f"""<!doctype html><meta charset="utf-8"><style>
@@ -114,7 +114,7 @@ pre,.tag{{position:relative;z-index:1}}
 pre.board{{background:#0B0B0C;padding:2px 6px;font:500 14px/18px ui-monospace,Menlo,monospace;letter-spacing:0}}
 .tag{{color:#85858C;font:500 15px ui-monospace,Menlo,monospace;letter-spacing:.04em}}
 </style><pre>{chr(10).join(out)}</pre><pre class="board">{board_html}</pre>
-<div class="tag">memory · tasks · dashboard for Claude Code agents</div>{snow}"""
+<div class="tag">memory · tasks · dashboard for Codex agents</div>{snow}"""
 HERE = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(HERE, "banner.html"), "w") as f:
     f.write(page())

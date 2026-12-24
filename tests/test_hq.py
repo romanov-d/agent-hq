@@ -174,7 +174,8 @@ class Plugin(unittest.TestCase):
         skills = glob.glob(os.path.join(ROOT, "skills", "*", "SKILL.md"))
         self.assertGreaterEqual(len(skills), 7)
         for f in skills:
-            text = open(f, encoding="utf-8").read()
+            with open(f, encoding="utf-8") as fh:
+                text = fh.read()
             m = re.match(r"---\nname: ([a-z0-9-]+)\ndescription: (.+?)\n---\n", text, re.S)
             self.assertIsNotNone(m, f)
             self.assertEqual(m.group(1), os.path.basename(os.path.dirname(f)))

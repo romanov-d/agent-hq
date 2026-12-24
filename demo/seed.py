@@ -15,6 +15,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..
 from agenthq import core  # noqa: E402
 
 random.seed(4)
+if not os.environ.get("AGENTHQ_DB"):
+    sys.exit("Set AGENTHQ_DB to a separate disposable database file.")
 conn = core.connect()
 if conn.execute("SELECT COUNT(*) FROM projects").fetchone()[0]:
     sys.exit(f"{core.db_path()} already has projects; point AGENTHQ_DB at an empty file.")
@@ -31,7 +33,7 @@ def d(days):
 
 P = [  # slug, name, section, status, kind, client, summary
     ("northwind-site", "Northwind Coffee", "site", "active", "client", "Northwind",
-     "Marketing site with online menu and pickup orders, Next.js on Vercel"),
+     "Marketing site with online menu and pickup orders, Next.js with a managed database"),
     ("ledgerly", "Ledgerly", "app", "active", "own", "",
      "Invoicing for freelancers: recurring invoices, Stripe payouts, client portal"),
     ("fitpulse", "FitPulse", "mobile", "active", "client", "FitPulse Inc",
@@ -60,30 +62,30 @@ for i, (slug, name, sec, st, kind, client, summ) in enumerate(P):
     ids[slug] = cur.lastrowid
 
 T = {
-    "northwind-site": [("Pickup order flow with Stripe Checkout", "doing", 1, "claude", 3,
+    "northwind-site": [("Pickup order flow with Stripe Checkout", "doing", 1, "codex", 3,
                         ["Cart drawer", "Checkout session API", "Order email", "Admin order list"]),
                        ("Menu CMS: let staff edit prices", "todo", 2, "", 9, []),
-                       ("Lighthouse 95+ on mobile", "review", 2, "claude", None, [])],
-    "ledgerly": [("Recurring invoices", "done", 1, "claude", None,
+                       ("Lighthouse 95+ on mobile", "review", 2, "codex", None, [])],
+    "ledgerly": [("Recurring invoices", "done", 1, "codex", None,
                   ["Schedule model", "Cron runner", "Email template"]),
-                 ("Client portal: pay and download PDFs", "doing", 1, "claude", 6,
+                 ("Client portal: pay and download PDFs", "doing", 1, "codex", 6,
                   ["Magic-link login", "Invoice list", "PDF export"]),
                  ("Stripe Connect payouts", "blocked", 0, "me", -1, []),
                  ("Pricing page and trial limits", "todo", 2, "", 12, [])],
     "fitpulse": [("Submit build 1.0 to App Store review", "todo", 0, "me", 1, []),
-                 ("Offline workout log sync", "doing", 1, "claude", 4,
+                 ("Offline workout log sync", "doing", 1, "codex", 4,
                   ["Local queue", "Conflict rules", "Retry with backoff"]),
-                 ("Fix crash on Android 12 when camera denied", "review", 1, "claude", None, [])],
-    "orbit-bot": [("Answer from docs with citations", "done", 1, "claude", None, []),
-                  ("Human handoff to a Slack channel", "doing", 2, "claude", 8, []),
+                 ("Fix crash on Android 12 when camera denied", "review", 1, "codex", None, [])],
+    "orbit-bot": [("Answer from docs with citations", "done", 1, "codex", None, []),
+                  ("Human handoff to a Slack channel", "doing", 2, "codex", 8, []),
                   ("Rate limit per chat", "todo", 3, "", None, [])],
-    "lantern": [("Rope physics between players", "doing", 1, "claude", 10, ["Verlet rope", "Grab and climb"]),
+    "lantern": [("Rope physics between players", "doing", 1, "codex", 10, ["Verlet rope", "Grab and climb"]),
                 ("Steam demo build", "todo", 1, "me", 25, []),
                 ("Cave generator v2: chasms and water", "todo", 2, "", None, [])],
     "atlas-api": [("Carrier webhooks", "blocked", 1, "me", -6, [])],
-    "docs-kit": [("Versioned docs switcher", "review", 2, "claude", None, []),
-                 ("Algolia-free local search", "done", 2, "claude", None, [])],
-    "infra": [("Nightly Postgres backups to object storage", "done", 1, "claude", None, []),
+    "docs-kit": [("Versioned docs switcher", "review", 2, "codex", None, []),
+                 ("Algolia-free local search", "done", 2, "codex", None, [])],
+    "infra": [("Nightly Postgres backups to object storage", "done", 1, "codex", None, []),
               ("Uptime alerts to Telegram", "todo", 2, "", 5, [])],
     "weekly-letter": [("Issue #31: what our agents shipped in a month", "doing", 2, "me", 2, [])],
 }
@@ -94,13 +96,13 @@ for slug, tasks in T.items():
     for title, st, pr, who, due, subs in tasks:
         tid = core.add_task(conn, title, pid, priority=pr, assignee=who, due=d(due) if due is not None else None,
                             body="Acceptance: works end to end on staging, covered by a smoke test.",
-                            created_by=random.choice(["me", "claude"]), status=st)
+                            created_by=random.choice(["me", "codex"]), status=st)
         when = ts(random.randint(0, 12), random.randint(9, 20))
         conn.execute("UPDATE tasks SET created_at = ?, blocked_by = ?, done_at = ? WHERE id = ?",
                      (ts(random.randint(8, 30)), BLOCK.get(title, ""), when if st == "done" else None, tid))
         for j, s in enumerate(subs):
             sst = "done" if st == "done" or j < len(subs) // 2 + (1 if st == "doing" else 0) else "todo"
-            sid = core.add_task(conn, s, parent_id=tid, assignee="claude", created_by="claude", status=sst)
+            sid = core.add_task(conn, s, parent_id=tid, assignee="codex", created_by="codex", status=sst)
             if sst == "done":
                 conn.execute("UPDATE tasks SET done_at = ? WHERE id = ?", (ts(random.randint(0, 6)), sid))
 
@@ -108,20 +110,20 @@ for n in range(26):
     tid = core.add_task(conn, random.choice(["Refactor auth middleware", "Fix flaky e2e test", "Update deps",
                                              "Add loading states", "Copy edits on landing", "Image optimisation",
                                              "Error tracking setup", "Accessibility pass"]),
-                        random.choice(list(ids.values())), status="done", assignee="claude", created_by="claude")
+                        random.choice(list(ids.values())), status="done", assignee="codex", created_by="codex")
     conn.execute("UPDATE tasks SET done_at = ? WHERE id = ?", (ts(random.randint(0, 28)), tid))
 
-E = [("ledgerly", "result", "claude", 0, "Recurring invoices are live on staging: schedule on the invoice, cron runs hourly, "
+E = [("ledgerly", "result", "codex", 0, "Recurring invoices are live on staging: schedule on the invoice, cron runs hourly, "
       "emails go through Postmark. Check: create an invoice with 'monthly' and run `make cron`. Next: client portal."),
-     ("northwind-site", "decision", "claude", 1, "Using Stripe Checkout instead of Elements: less PCI scope, the client "
+     ("northwind-site", "decision", "codex", 1, "Using Stripe Checkout instead of Elements: less PCI scope, the client "
       "does not need a custom payment form. Revisit if they want Apple Pay on the menu page."),
-     ("fitpulse", "result", "claude", 1, "Android 12 camera crash fixed: permission denial now shows a fallback screen. "
+     ("fitpulse", "result", "codex", 1, "Android 12 camera crash fixed: permission denial now shows a fallback screen. "
       "Verified on Pixel 6 emulator. Waiting for a human review before the release build."),
      ("atlas-api", "blocker", "me", 6, "Carrier sandbox keys still not shared by Atlas Freight. Project paused until they arrive."),
-     ("lantern", "result", "claude", 2, "Rope prototype: Verlet integration with 24 segments, stable at 60 fps with 4 players. "
+     ("lantern", "result", "codex", 2, "Rope prototype: Verlet integration with 24 segments, stable at 60 fps with 4 players. "
       "Grab works, climbing jitters on steep walls - next step."),
-     ("infra", "result", "claude", 3, "Nightly pg_dump to object storage with 30-day retention. Restore tested on a scratch box: 4 min."),
-     ("orbit-bot", "result", "claude", 4, "Docs answers now cite the page and section. Eval set of 40 questions: 36 correct, 4 partial."),
+     ("infra", "result", "codex", 3, "Nightly pg_dump to object storage with 30-day retention. Restore tested on a scratch box: 4 min."),
+     ("orbit-bot", "result", "codex", 4, "Docs answers now cite the page and section. Eval set of 40 questions: 36 correct, 4 partial."),
      ("docs-kit", "decision", "me", 5, "Dropping Algolia: local search index is 180 KB for 400 pages and needs no account.")]
 for slug, kind, who, ago, text in E:
     eid = core.log(conn, text, kind, ids[slug], actor=who)
@@ -132,8 +134,8 @@ for slug in ids:
         st = ts(random.randint(0, 20), random.randint(8, 21))
         end = (datetime.strptime(st, "%Y-%m-%d %H:%M:%S") + timedelta(minutes=random.randint(12, 140))) \
             .strftime("%Y-%m-%d %H:%M:%S")
-        conn.execute("INSERT INTO sessions (project_id, session_id, cwd, started_at, ended_at) VALUES (?,?,?,?,?)",
-                     (ids[slug], f"demo-{slug}-{k}", f"/Users/demo/code/{slug}", st, end))
+        conn.execute("INSERT INTO sessions (project_id, session_id, cwd, started_at, ended_at, provider) VALUES (?,?,?,?,?,?)",
+                     (ids[slug], f"demo-{slug}-{k}", f"/Users/demo/code/{slug}", st, end, "codex"))
 
 D = [("Northwind", "Online ordering", 6400, "won", "Send invoice for milestone 2", 1, "northwind-site"),
      ("FitPulse Inc", "App Store launch", 12000, "invoiced", "Follow up on invoice #14", -2, "fitpulse"),
