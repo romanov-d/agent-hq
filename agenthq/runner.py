@@ -214,18 +214,34 @@ def _sigterm():
 
 def _stop_group(proc):
     # start_new_session=True owns this group, not the terminal's group.
+    # macOS sometimes denies a signal to a group that has already exited.
+    # Never use signal 0; after a successful TERM, a reaped leader is sufficient
+    # to retain an interrupted checkpoint even if residual cleanup is denied.
+    # Detached or inaccessible descendants are best effort, not an OS sandbox.
+    term_sent = False
     try:
-        os.killpg(proc.pid, signal.SIGTERM)
-        for _ in range(10):
-            proc.poll()
-            try:
-                os.killpg(proc.pid, 0)
-            except ProcessLookupError:
-                return
-            time.sleep(0.05)
-        os.killpg(proc.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
+        try:
+            os.killpg(proc.pid, signal.SIGTERM)
+            term_sent = True
+        except ProcessLookupError:
+            return
+        try:
+            proc.wait(timeout=0.5)
+        except subprocess.TimeoutExpired:
+            pass
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        except PermissionError:
+            if not (term_sent and proc.poll() is not None):
+                raise
+    except PermissionError as exc:
+        # The initial signal was denied or the leader is still alive. Fail
+        # closed; never mark an unconfirmed live attempt safe to seal.
+        if proc.poll() is None:
+            proc.kill()
+        raise RunnerError("Could not confirm owned process-group cleanup; inspect retained worktree") from exc
     finally:
         proc.wait(timeout=5)
 

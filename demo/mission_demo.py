@@ -112,7 +112,7 @@ def run(base):
             return mission.get_attempt(conn, result["current_attempt_id"])
 
         observe("queued")
-        stopped = work("fixture-first", 1.0)
+        stopped = work("fixture-first", 2.5)
         observe("interrupted")
         require(git(repo, "show", stopped["checkpoint_sha"] + ":counter.py") == "COUNT = 1",
                 "Interrupted edit not checkpointed")

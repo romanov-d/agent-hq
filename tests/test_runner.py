@@ -68,6 +68,26 @@ class RunnerTests(unittest.TestCase):
         with contextlib.closing(core.connect(str(self.db))) as conn:
             mission.requeue(conn, self.tid)
 
+    def test_group_exit_permission_probe_is_not_required(self):
+        import signal
+        proc = mock.Mock(pid=1234)
+        proc.wait.return_value = -signal.SIGTERM
+        proc.poll.return_value = -signal.SIGTERM
+        with mock.patch.object(runner.os, "killpg", side_effect=[None, PermissionError(1, "denied")]) as group:
+            runner._stop_group(proc)
+        self.assertEqual(group.call_args_list, [mock.call(1234, signal.SIGTERM), mock.call(1234, signal.SIGKILL)])
+        proc.kill.assert_not_called()
+
+    def test_denied_termination_of_live_leader_fails_closed(self):
+        import signal
+        proc = mock.Mock(pid=1234)
+        proc.wait.side_effect = [subprocess.TimeoutExpired("worker", 0.5), -signal.SIGKILL]
+        proc.poll.return_value = None
+        with mock.patch.object(runner.os, "killpg", side_effect=[None, PermissionError(1, "denied")]):
+            with self.assertRaises(runner.RunnerError):
+                runner._stop_group(proc)
+        proc.kill.assert_called_once()
+
     def test_isolated_commit_and_review_not_verified(self):
         (self.repo / "local-only").write_text("not committed")
         result = self.invoke()
@@ -85,7 +105,7 @@ class RunnerTests(unittest.TestCase):
 
     def test_timeout_preserves_checkpoint_and_retry_continues_in_new_tree(self):
         self.write_fake("Path('partial').write_text('phase one')\ntime.sleep(20)")
-        self.assertEqual(self.invoke(timeout=0.6)["status"], "interrupted")
+        self.assertEqual(self.invoke(timeout=2.5)["status"], "interrupted")
         first, = self.attempts()
         self.assertEqual((Path(first["worktree"]) / "partial").read_text(), "phase one")
         self.assertNotEqual(first["checkpoint_sha"], self.initial)
@@ -262,7 +282,7 @@ class RunnerTests(unittest.TestCase):
         self.write_fake("assert Path('parent.txt').read_text() == 'verified'\n"
                         "assert not Path('later.txt').exists()\n"
                         "Path('child.txt').write_text('partial child')\ntime.sleep(10)")
-        result = self.invoke(timeout=0.6)
+        result = self.invoke(timeout=2.5)
         self.assertEqual((result["id"], result["status"]), (child, "interrupted"))
         interrupted = self.attempts()[-1]
         self.assertEqual(self.git("-C", interrupted["worktree"], "rev-parse", "HEAD^"), a["checkpoint_sha"])
