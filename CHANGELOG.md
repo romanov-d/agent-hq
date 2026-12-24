@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 (unreleased)
+
+- Track missions, dependencies, fenced leases, per-attempt checkpoints and exact-commit check results in SQLite.
+- Run a Codex task in a separate Git worktree. Explicitly requeue failed/interrupted attempts from their last checkpoint.
+- Distinguish work submitted for review from work independently verified by local checks.
+- Inspect mission progress and evidence in the local dashboard. Use the CLI to authorize worker execution and verification.
+- Add a no-account, reproducible interruption/recovery demo, contention check and offline CI matrix.
+
 ## 0.2.0
 
 - Codex-first setup with local MCP adapter and session/turn-aware hooks.

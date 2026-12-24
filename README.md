@@ -2,32 +2,56 @@
 
 # Agent HQ
 
-**Persistent project memory, task coordination and a local dashboard for Codex.**
+**Resume interrupted agent work. Verify the commit, not the agent's promise.**
 
-Give coding agents the context of earlier sessions without copying conversation histories into prompts. Keep a shared record of tasks, decisions, blockers and shipped work across projects.
+Agent HQ is a local task queue and dashboard for Codex. Each attempt gets its own Git worktree. If a worker stops, another can start from its checkpoint. Returning successfully moves the task to **review**; only passing the declared checks on that exact commit marks it **verified**. No hosted account is needed for HQ itself.
 
-![Agent HQ overview](docs/overview.png)
+## See it fail, recover, and pass
 
-## Install for Codex
-
-Requires Python 3.8+ and a Codex CLI installation with MCP and hooks support (macOS, Linux, or WSL).
+From a clean checkout, with Python 3.8+ and Git on macOS or Linux:
 
 ```bash
 git clone https://github.com/romanov-d/agent-hq
 cd agent-hq
-codex mcp add agent-hq -- python3 "$PWD/agenthq/codex_mcp.py"
-bin/agent-hq codex-hooks > /tmp/agent-hq-hooks.json
+python3 demo/mission_demo.py
 ```
 
-Merge the generated hook entries into `~/.codex/hooks.json` (or your configured `CODEX_HOME`); preserve existing entries. Review and trust the local hooks using Codex's hook controls. Start a new session in a repository. The MCP tools take an explicit project slug (or a configured `AGENTHQ_PROJECT_DIR`); the session briefing includes this slug and the session/turn IDs.
-
-The root plugin manifest is provided for compatible Codex plugin hosts. The CLI MCP registration and hook protocol are tested; the desktop plugin installation has not been validated.
+The example intentionally interrupts a worker after its first edit. The next attempt inherits that edit but fails a real unit test. The third fixes it. Look for two different commit IDs in the evidence (exit codes 1 and 0), then the result of six concurrent workers claiming one job. The worker is a tiny **fixture**, not an AI model; the subprocesses, Git checkouts, SQLite claims, checks and timings are real. No sign-in, API calls or credentials. To inspect the result in the dashboard:
 
 ```bash
-bin/agent-hq scan --add
-bin/agent-hq ui
+DEMO_DIR="$(mktemp -d)/run"
+python3 demo/mission_demo.py --keep "$DEMO_DIR"
+AGENTHQ_DB="$DEMO_DIR/missions.db" AGENTHQ_TRANSCRIPTS="$DEMO_DIR/no-transcripts/*.jsonl" bin/agent-hq ui
+```
+
+![Local project overview, fictional data](docs/overview.png)
+
+## Connect your own Codex CLI
+
+Install and authenticate the official [Codex CLI](https://developers.openai.com/codex/cli/) separately. Keep this checkout in a stable location; the local MCP server and hooks refer to its files.
+
+```bash
+bin/agent-hq install
 bin/agent-hq doctor
 ```
+
+Review and trust the local hooks using Codex's hook controls. Start a new session in a repository. To remove this checkout's registrations, use `bin/agent-hq uninstall`. Existing projects and the local database are not removed. A desktop plugin import is separate from the CLI workflow.
+
+## Run a mission in a trusted project
+
+Register the Git checkout with `bin/agent-hq p add /absolute/path/to/project`. Set `PROJECT` to that absolute path and `SLUG` to its registered project slug. Use the actual IDs printed by create/add for `MISSION` and `TASK` below.
+
+```bash
+bin/agent-hq -p "$SLUG" mission create 'Repair the failing regression'
+bin/agent-hq -p "$SLUG" mission add "$MISSION" 'Fix the failing unit test' \
+  --check '["python3","-m","unittest","discover","-s","tests"]'
+bin/agent-hq -p "$SLUG" mission run "$MISSION" --owner dev-1 \
+  --project-root "$PROJECT" --worktree-root "$HOME/agent-hq-worktrees" --allow-execute
+bin/agent-hq -p "$SLUG" mission verify "$TASK" --allow-execute
+bin/agent-hq -p "$SLUG" mission list "$MISSION"
+```
+
+Use a worktree root **outside** the project. Real runs consume your own Codex quota. Inspect the changes before authorizing tests; a test in a repository is executable code. A passed check is evidence for that check, not a safety guarantee or an automatic merge. The initial checker supports a limited set of Python unittest and Git whitespace checks, not arbitrary build systems. On failure or interruption, inspect the saved attempt, explicitly `mission requeue "$TASK"`, then run again. Recovery restores a Git checkpoint, not a chat transcript. Worktrees are retained for review; there is no automatic push or merge.
 
 ## What you get
 
@@ -79,7 +103,7 @@ bin/agent-hq log --help
 | AGENTHQ_AUTO_REGISTER | 1 | Set 0 to disable automatic registration |
 | AGENTHQ_PROJECT_DIR | unset | Optional explicit default MCP project |
 
-Codex session metrics are local counts, not billing estimates. Optional historical Claude Code integrations remain compatible with existing installations; see the [legacy hooks](hooks/hooks.json) and [.claude-plugin](.claude-plugin/). Legacy cost estimates are separately labeled.
+Codex session metrics are local counts, not billing estimates. Existing stores are migrated additively. Historical provider records and any legacy cost estimates remain separate from mission evidence.
 
 ## Privacy and safety
 
@@ -99,6 +123,6 @@ AGENTHQ_DB="$DEMO_DIR/demo.db" AGENTHQ_TRANSCRIPTS="$DEMO_DIR/none/*.jsonl" bin/
 python3 -m unittest discover tests
 ```
 
-See [changelog](CHANGELOG.md), [credits](CONTRIBUTORS.md) and [security](SECURITY.md).
+See [contributing](CONTRIBUTING.md), [acceptance tests and measurement](docs/acceptance.md), [changelog](CHANGELOG.md), [credits](CONTRIBUTORS.md) and [security](SECURITY.md).
 
 MIT
