@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "agent-hq",
-  "version": "0.2.0",
-  "description": "Local project memory, task coordination and dashboard for Codex and Claude Code.",
+  "version": "0.3.0",
+  "description": "Local-first Codex missions with isolated workers, durable checkpoints and verified results.",
   "author": {
     "name": "Denis Romanov"
   },
@@ -20,7 +20,7 @@
       "hooks": "./hooks/codex-hooks.json",
       "interface": {
         "displayName": "Agent HQ",
-        "shortDescription": "Shared local project memory and task board",
+        "shortDescription": "Local missions, checkpoints and verified results",
         "developerName": "Denis Romanov",
         "category": "Productivity",
         "capabilities": [

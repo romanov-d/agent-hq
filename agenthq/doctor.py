@@ -1,6 +1,7 @@
 """agent-hq doctor: is the installation actually working? Hooks are silent by nature, so check."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 
@@ -25,9 +26,9 @@ def run(conn):
     last = conn.execute("SELECT started_at,provider FROM sessions ORDER BY id DESC LIMIT 1").fetchone()
     line(True if last else None,
          f"Hooks fired, last {last[1]} session started {last[0]}" if last else "No sessions recorded yet",
-         "" if last else "Start a Codex or Claude Code session with hooks enabled, then re-run doctor")
+         "" if last else "Start a Codex session with hooks enabled, then re-run doctor")
 
-    srv = os.path.join(core.HERE, "mcp_server.py")
+    srv = os.path.join(core.HERE, "codex_mcp.py")
     try:
         msgs = [{"jsonrpc": "2.0", "id": 1, "method": "initialize",
                  "params": {"protocolVersion": "2025-06-18", "capabilities": {},
@@ -41,9 +42,13 @@ def run(conn):
     except Exception as e:
         line(False, "MCP server did not answer", str(e)[:200])
 
-    tr = os.path.expanduser("~/.claude/projects")
-    line(True if os.path.isdir(tr) else None, "Claude Code transcripts found (agent cost works)"
-         if os.path.isdir(tr) else "No ~/.claude/projects folder: agent cost will be empty")
-    print("\nCodex usage is tracked as sessions, not estimated billing.")
+    from agenthq import codex_install
+    codex = shutil.which("codex")
+    line(True if codex else None, "Codex CLI found" if codex else "Codex CLI not found; mission run unavailable")
+    home = os.path.expanduser(os.environ.get("CODEX_HOME") or "~/.codex")
+    receipt = os.path.isfile(os.path.join(home, codex_install.RECEIPT))
+    line(True if receipt else None, "Codex installation receipt found" if receipt else
+         "No installer receipt (plugin/manual install also supported; run agent-hq install for managed setup)")
+    print("\nThis diagnostic checks the local MCP handshake, not model access, trust, billing, or mission proof.")
     print("\nAll good." if ok else "\nSomething is off, see FAIL lines above.")
     return 0 if ok else 1

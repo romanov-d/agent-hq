@@ -2,19 +2,19 @@
 """Agent HQ MCP server (stdio, JSON-RPC 2.0, standard library only).
 
 Exposes projects, tasks, the journal and deals as tools, so the agent works with
-Agent HQ directly instead of shelling out. Works in Claude Code, Claude Desktop and any
-other MCP client.
+Agent HQ directly instead of shelling out. The Codex entrypoint exposes a smaller
+project-oriented surface without admin, shell, or verification tools.
 """
 import json
 import os
 import sys
-import traceback
+from contextlib import closing
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
 from agenthq import core  # noqa: E402
 
-SERVER = {"name": "agent-hq", "version": "0.2.0"}
-ACTOR = os.environ.get("AGENTHQ_ACTOR", "claude")
+SERVER = {"name": "agent-hq", "version": "0.3.0"}
+ACTOR = os.environ.get("AGENTHQ_ACTOR", "agent")
 
 
 def cwd():
@@ -42,7 +42,7 @@ TOOLS = [
          "parent_id": S("integer", "Parent task id, to create a subtask"),
          "priority": S("integer", "0 urgent, 1 this week, 2 normal, 3 someday", minimum=0, maximum=3),
          "due": S("string", "Deadline YYYY-MM-DD"),
-         "assignee": S("string", "me, claude, codex, or an agent name"),
+         "assignee": S("string", "me, codex, or an agent name"),
          "body": S("string", "Where things are, what is known, acceptance criteria")}}},
     {"name": "task_claim",
      "description": "Atomically claim a todo task for one agent; fails if already taken.",
@@ -61,7 +61,7 @@ TOOLS = [
          "append_body": S("string", "Append a paragraph to the body"),
          "priority": S("integer", "0..3", minimum=0, maximum=3),
          "due": S("string", "YYYY-MM-DD, empty string to clear"),
-         "assignee": S("string", "me, claude, codex, or an agent name"),
+         "assignee": S("string", "me, codex, or an agent name"),
          "blocked_by": S("string", "What we are waiting for")}}},
     {"name": "task_list",
      "description": "Open tasks of a project, or of every project with all_projects=true.",
@@ -134,12 +134,86 @@ TOOLS = [
 ]
 
 
+
+def _tool(name, about, required=(), **props):
+    return {"name": name, "description": about, "inputSchema": {
+        "type": "object", "properties": dict({"project": PROJECT}, **props),
+        "required": list(required), "additionalProperties": False}}
+
+
+MID = S("integer", "Mission id inside this project", minimum=1)
+TID = S("integer", "Mission task id inside this project", minimum=1)
+TITLE = S("string", "Short title; never include private credentials")
+MISSION_TOOLS = [
+    _tool("mission_list", "List missions for one project; include mission_id for attempts and proofs.",
+          mission_id=MID),
+    _tool("mission_create", "Record an authorized mission in one project; does not execute work.",
+          ("title",), title=TITLE),
+    _tool("mission_add", "Queue a task. Check presets are stored, not executed.",
+          ("mission_id", "title"), mission_id=MID, title=TITLE, body=S("string", "Acceptance criteria"),
+          checks=S("array", "Named check presets", items={"type": "string", "enum": ["diff", "unittest"]})),
+    _tool("mission_claim", "Lease the next task for manual work. Only this call returns its secret token.",
+          ("mission_id", "owner"), mission_id=MID, owner=S("string", "Unique worker label")),
+    _tool("mission_report", "Hand back a manual lease as blocked, interrupted or failed. Cannot verify.",
+          ("task_id", "lease_token", "status"), task_id=TID, lease_token=S("string", "Private lease token"),
+          status=S("string", "Non-success state", enum=["blocked", "interrupted", "failed"]),
+          message=S("string", "Brief blocker; no secrets or transcripts")),
+]
+TOOLS.extend(MISSION_TOOLS)
+MISSION_SCHEMAS = {t["name"]: t["inputSchema"] for t in MISSION_TOOLS}
+# Keep legacy task/journal operations for existing clients. New Codex installs do not
+# advertise or accept filesystem scans, transcript reads, deals, or config changes.
+CODEX_NAMES = set(MISSION_SCHEMAS) | {"briefing", "task_add", "task_claim", "task_update",
+                                    "task_list", "log"}
+CODEX_TOOLS = [t for t in TOOLS if t["name"] in CODEX_NAMES]
+
+
+def _mission_call(conn, name, a):
+    from agenthq import mission
+    schema = MISSION_SCHEMAS[name]
+    if not isinstance(a, dict) or set(a) - set(schema["properties"]) or set(schema["required"]) - set(a):
+        raise ValueError("Missing or unexpected mission tool arguments")
+    for key, value in a.items():
+        desc = schema["properties"][key]
+        expected = {"string": str, "integer": int, "array": list}[desc["type"]]
+        if type(value) is not expected or ("enum" in desc and value not in desc["enum"]):
+            raise ValueError("Invalid mission tool argument: " + key)
+    p = project(conn, a.get("project"))
+    mid = a.get("mission_id")
+    if "task_id" in a:
+        mid = mission.get_task(conn, a["task_id"])["mission_id"]
+    if mid is not None and mission.get_mission(conn, mid)["project_id"] != p["id"]:
+        raise ValueError("ID is not part of the selected project.")
+    if name == "mission_list":
+        res = mission.snapshot(conn, mid) if mid is not None else mission.list_missions(conn, p["id"])
+    elif name == "mission_create":
+        res = mission.create_mission(conn, p["id"], a["title"])
+    elif name == "mission_add":
+        presets = {"diff": ["git", "diff", "--check"],
+                   "unittest": ["python3", "-m", "unittest", "discover", "-s", "tests"]}
+        selected = a.get("checks", [])
+        if any(not isinstance(k, str) or k not in presets for k in selected):
+            raise ValueError("Unknown check preset")
+        res = mission.add_task(conn, mid, a["title"], body=a.get("body", ""),
+                               checks=[{"argv": presets[k], "timeout": 60} for k in selected])
+    elif name == "mission_claim":
+        res = mission.claim_next(conn, mid, a["owner"])
+    else:
+        res = mission.finish_attempt(conn, a["task_id"], a["lease_token"], a["status"], a.get("message", ""))
+    return json.dumps(res, ensure_ascii=False)
+
+
 def project(conn, ref, required=True):
     if ACTOR == "codex" and not ref and not os.environ.get("AGENTHQ_PROJECT_DIR"):
         if required:
             raise ValueError("Pass the project slug shown in the Agent HQ SessionStart briefing")
         return None
     p = core.resolve_project(conn, ref) if ref else core.ensure_project(conn, cwd())
+    pin = os.environ.get("AGENTHQ_PROJECT_DIR")
+    if pin and ref:
+        pinned = core.project_for(conn, pin)
+        if not pinned or not p or pinned["id"] != p["id"]:
+            raise ValueError("Project does not match the configured workspace.")
     if (required or ref) and not p:
         raise ValueError("No Agent HQ project for the current folder. Pass project, or register the "
                          "folder with import_projects.")
@@ -147,7 +221,25 @@ def project(conn, ref, required=True):
 
 
 def call(name, a):
-    conn = core.connect()
+    if ACTOR == "codex" and name not in CODEX_NAMES:
+        raise ValueError("Tool not available in the Codex integration")
+    with closing(core.connect()) as conn:
+        return _call(conn, name, a)
+
+
+def _call(conn, name, a):
+    if name in MISSION_SCHEMAS:
+        return _mission_call(conn, name, a)
+    if ACTOR == "codex":
+        if a.get("all_projects"):
+            raise ValueError("Choose a single project")
+        # A pinned server must validate IDs even on old v0.2 task methods.
+        if os.environ.get("AGENTHQ_PROJECT_DIR"):
+            bound = project(conn, a.get("project"))
+            tid = (a.get("parent_id") if name == "task_add" else a.get("task_id") if name == "log"
+                   else a.get("id") if name in ("task_claim", "task_update") else None)
+            if tid is not None and core.get_task(conn, tid)["project_id"] != bound["id"]:
+                raise ValueError("Task is not part of the configured workspace.")
     if name == "briefing":
         return core.briefing(conn, project(conn, a.get("project")))
     if name == "task_add":
@@ -268,15 +360,15 @@ def handle(req):
     elif method == "ping":
         reply(mid, {})
     elif method == "tools/list":
-        reply(mid, {"tools": TOOLS})
+        reply(mid, {"tools": CODEX_TOOLS if ACTOR == "codex" else TOOLS})
     elif method == "tools/call":
         try:
             text = call(params.get("name"), params.get("arguments") or {})
             reply(mid, {"content": [{"type": "text", "text": text}], "isError": False})
-        except (ValueError, KeyError) as e:
+        except (ValueError, KeyError, TypeError) as e:
             reply(mid, {"content": [{"type": "text", "text": f"Error: {e}"}], "isError": True})
         except Exception:
-            reply(mid, {"content": [{"type": "text", "text": traceback.format_exc(limit=2)}],
+            reply(mid, {"content": [{"type": "text", "text": "Local Agent HQ operation failed. Run agent-hq doctor."}],
                         "isError": True})
     else:
         reply(mid, error={"code": -32601, "message": f"Method not found: {method}"})

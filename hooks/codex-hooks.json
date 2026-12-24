@@ -17,7 +17,7 @@
           {
             "type": "command",
             "command": "python3 \"${PLUGIN_ROOT}/hooks/codex.py\"",
-            "timeout": 15
+            "timeout": 3
           }
         ]
       }

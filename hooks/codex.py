@@ -57,7 +57,7 @@ def process(d, conn):
     if event == "PostToolUse":
         # Record only tool kind, never the command, parameters, transcript path, or response.
         tool = d.get("tool_name")
-        kind = "edit" if tool in ("apply_patch", "Edit", "Write", "MultiEdit") else "shell" if tool == "Bash" else ""
+        kind = "edit" if tool in ("apply_patch", "Edit", "Write", "MultiEdit") else "shell" if tool in ("Bash", "exec_command", "shell_command") else ""
         use = d.get("tool_use_id")
         if kind and isinstance(use, str) and use:
             conn.execute("INSERT OR IGNORE INTO codex_turn_events VALUES(?,?,?,?,?)",

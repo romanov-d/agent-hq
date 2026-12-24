@@ -7,10 +7,22 @@ description: Working protocol for Agent HQ - use whenever starting work in a pro
 
 Agent HQ is the shared memory of every project on this machine: tasks, a journal of
 results and decisions, and "where we left off". The next session, human or agent,
-starts from it instead of re-reading the codebase. Tools: the `agent-hq` MCP server
-(briefing, task_add, task_update, task_list, log, project_list, project_update,
-import_projects, deal_add, deal_update, agent_cost). The `agent-hq` CLI does the same
-from a shell.
+starts from it instead of re-reading the codebase. Codex uses the local `agent-hq` MCP server for project-scoped missions, tasks and the journal.
+The operator uses the CLI for installation, administrative actions and verification.
+
+## Missions (Codex)
+
+- Use the slug from the SessionStart briefing as `project`. Inspect existing missions before creating work.
+- `mission_create` records a goal. `mission_add` queues a task with explicit acceptance criteria;
+  available check presets are `diff` and `unittest`. Adding a check never runs it.
+- `mission_list` shows real task, attempt and evidence states. A task in review is not verified.
+- Do not lease a task that the operator intends to start with `mission run`; the worker claims it itself.
+  A manual `mission_claim` returns a private, expiring token; never include it in notes or screenshots.
+  `mission_report` can return that lease as interrupted, blocked, or failed, never verified.
+- The operator reviews code/tests on a trusted local project, then separately authorizes
+  `mission run ... --allow-execute` and `mission verify ... --allow-execute` from the CLI.
+  Do not bypass these explicit execution gates using another tool or by recording a claimed success.
+- Keep prior journal/task records; a legacy task marked done is not evidence that a mission passed.
 
 ## The loop
 
