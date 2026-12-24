@@ -98,7 +98,7 @@ h2{font-size:15px;margin:0;font-weight:600}
 .tc .meta{gap:8px}
 .av{width:20px;height:20px;border-radius:50%;display:inline-grid;place-items:center;font:600 10px var(--mono);background:var(--panel);border:1px solid var(--line);color:var(--ink-2)}
 .av.codex{background:#087f68;color:#fff;border-color:#087f68}
-.av.claude{background:var(--panel-2);color:var(--ink-2);border-color:var(--line)}
+
 .prio{font:600 11px var(--mono)} .p0{color:var(--red)} .p1{color:var(--amber)} .p2{color:var(--ink-4)} .p3{color:var(--ink-4);opacity:.6}
 .filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
 table{width:100%;border-collapse:collapse}
@@ -133,6 +133,59 @@ td.sub{padding-left:34px}
 header{background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 @media (max-width:1100px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.two{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:640px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.wrap{padding:0 14px 60px}header{margin:0 -14px 18px;padding:0 14px;gap:10px}.logo span{display:none}.fields{grid-template-columns:1fr}td.hm,th.hm{display:none}.row{flex-wrap:wrap;gap:6px}.row .t{flex:1 1 50%;white-space:normal}.row .small{max-width:100%;overflow-wrap:anywhere}.ch{flex-wrap:wrap}.quick{flex-wrap:wrap}.quick input{min-width:0;max-width:100%;flex:1 1 130px}.pgrid{grid-template-columns:minmax(0,1fr)}.card{min-width:0;overflow-wrap:anywhere}}
+/* Mission console: no external fonts, icons, telemetry or network requests. */
+.mc{--teal:#5ac8b1;--teal-bg:#102520;--teal-line:#24483f;max-width:1180px;margin:0 auto}
+:root[data-theme="light"] .mc{--teal:#13634f;--teal-bg:#edf7f3;--teal-line:#bcd8cf}
+@media(prefers-color-scheme:light){:root:not([data-theme="dark"]) .mc{--teal:#13634f;--teal-bg:#edf7f3;--teal-line:#bcd8cf}}
+.mc *{min-width:0}
+.mc .tools,.mc .line,.mc .label,.mc .rowhead,.mc .sectionhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mc .sectionhead,.mc .rowhead{justify-content:space-between}
+.mc .tools{justify-content:flex-end}
+.mc h1{font-size:clamp(27px,4vw,36px);line-height:1.15;letter-spacing:-.05em;margin:2px 0 6px}
+.mc .label{font:600 10px var(--mono);letter-spacing:.11em;text-transform:uppercase;color:var(--ink-3)}
+.mc .signal{display:inline-block;width:7px;height:7px;background:var(--teal);border-radius:50%}
+.mc button,.mc select{min-height:40px}
+.mc .top{align-items:center}
+.mc .tools select{max-width:260px}
+.mc .mhero{background:var(--teal-bg);border:1px solid var(--teal-line);border-radius:15px;padding:22px 24px;color:var(--ink);display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:30px}
+.mc .mhero h2{font-size:clamp(20px,3vw,26px);font-weight:620;letter-spacing:-.035em;margin:9px 0 8px;overflow-wrap:anywhere}
+.mc .mhero .label,.mc .progresscount{color:var(--teal)}
+.mc .gauge{display:flex;flex-direction:column;justify-content:center;gap:9px}
+.mc .progresscount{font:600 21px var(--mono);letter-spacing:-.05em}
+.mc .track{height:8px;border-radius:4px;background:var(--teal-line);overflow:hidden}
+.mc .track>i{background:var(--teal);height:100%;display:block}
+.mc .quads{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0 18px}
+.mc .metric,.mc .box{background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.mc .metric{padding:12px 15px}
+.mc .metric b{display:block;font:600 24px var(--mono);letter-spacing:-.07em;margin-top:3px}
+.mc .mcols{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-areas:"queue inspector" "history inspector";grid-template-rows:auto 1fr;gap:14px;align-items:start}.mc .mqueue{grid-area:queue}.mc .inspector{grid-area:inspector}.mc .timeline{grid-area:history}
+.mc .box{padding:16px}
+.mc .sectionhead{margin-bottom:13px}
+.mc .queue{display:grid;gap:5px}
+.mc .mrow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;text-align:left;width:100%;border:1px solid transparent;border-radius:8px;padding:11px 10px}
+.mc .mrow:hover{background:var(--hover)}
+.mc .mrow.selected{background:var(--teal-bg);border-color:var(--teal-line)}
+.mc .mrow strong{display:block;font-weight:580;overflow-wrap:anywhere}
+.mc .mrow .small{display:block;margin-top:3px}
+.mc .tag{font:500 11px var(--mono);letter-spacing:-.01em}
+.mc .ball{width:7px;height:7px;display:inline-block;border:2px solid currentColor;border-radius:50%}
+.mc .st-queued{color:var(--ink-3)}.mc .st-running{color:var(--blue)}.mc .st-review{color:var(--violet)}
+.mc .st-verified{color:var(--teal)}.mc .st-failed,.mc .st-blocked,.mc .st-interrupted{color:var(--amber)}
+.mc .inspector h3{margin:0 0 5px;font-weight:620;font-size:17px;overflow-wrap:anywhere}
+.mc .inspector .chunk{margin-top:16px;padding-top:13px;border-top:1px solid var(--line)}
+.mc .record{margin-top:9px;font-size:12px;color:var(--ink-2);overflow-wrap:anywhere}
+.mc .proof{border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:8px}
+.mc .proof .record{margin-top:5px}
+.mc .btn.recover{background:var(--teal-bg);border-color:var(--teal-line);color:var(--teal);margin-top:9px}
+.mc .btn:disabled{opacity:.55;cursor:default}
+.mc .timeline{margin-top:0}.mc ol{list-style:none;padding:0;margin:0}
+.mc .event{display:grid;grid-template-columns:12px minmax(140px,1fr) minmax(100px,.8fr) auto;gap:8px;align-items:center;border-top:1px solid var(--line);padding:8px 0;font-size:12px;color:var(--ink-2)}
+.mc .event .ball{color:var(--teal);width:6px;height:6px;border-width:1px}
+.mc .event time{color:var(--ink-3);font:11px var(--mono)}
+.mc .zero{padding:18px 0;color:var(--ink-3);font-size:13px}
+.mc :focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+@media(max-width:750px){.mc .mcols{grid-template-areas:"queue" "inspector" "history";grid-template-rows:auto}.mc .mcols,.mc .mhero{grid-template-columns:minmax(0,1fr)}.mc .mhero{gap:15px}.mc .tools{justify-content:start}.mc .event{grid-template-columns:9px 1fr auto}.mc .event .evtask{grid-column:2;grid-row:auto}.mc .event time{grid-column:3;grid-row:1}.mc .quads{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:440px){.mc .mhero,.mc .box{padding:14px}.mc .mrow{grid-template-columns:minmax(0,1fr);gap:4px}.mc .tools select{max-width:200px}.mc .tools button,.mc .tools select,.mc button{min-height:44px}}
 </style></head>
 <body>
 <div class="wrap"><header><div class="logo"><svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#258675"/><rect x="8" y="9" width="16" height="3.4" rx="1.7" fill="#fff"/><rect x="8" y="14.3" width="11" height="3.4" rx="1.7" fill="#fff" opacity=".85"/><rect x="8" y="19.6" width="6.5" height="3.4" rx="1.7" fill="#fff" opacity=".65"/></svg><span>Agent HQ</span></div><nav id="nav"></nav>
@@ -141,9 +194,9 @@ header{background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:b
 <script>
 "use strict";
 /* ---------- state ---------- */
-const VIEWS=['Overview','Projects','Tasks','Clients','Agents','Journal'];
+const VIEWS=['Missions','Overview','Projects','Tasks','Clients','Agents','Journal'];
 const fromHash=()=>VIEWS.find(v=>v.toLowerCase()===location.hash.slice(1).toLowerCase());
-let S=null, view=fromHash()||localStorage.getItem('agent-hq.view')||'Overview';
+let S=null, view=fromHash()||localStorage.getItem('agent-hq.view');
 addEventListener('hashchange',()=>{const v=fromHash();if(v){view=v;render()}});
 let taskMode=localStorage.getItem('agent-hq.taskMode')||'Board';
 let F={project:'',assignee:'',q:''}, psec='all', open=null, showArchived=false;
@@ -164,7 +217,7 @@ const money=(v,c)=>(c&&c!=='USD'?'':'$')+Math.round(v||0).toLocaleString('en-US'
 const isOpen=t=>['todo','doing','review','blocked'].includes(t.status);
 const kids=t=>S.tasks.filter(x=>x.parent_id===t.id);
 const pill=(cls,txt)=>'<span class="pill '+cls+'">'+esc(txt)+'</span>';
-const av=a=>a?'<span class="av'+(a==='claude'?' claude':a==='codex'?' codex':'')+'" title="'+esc(a)+'">'+esc(a[0].toUpperCase())+'</span>':'';
+const av=a=>a?'<span class="av'+(a==='codex'?' codex':'')+'" title="'+esc(a)+'">'+esc(a[0].toUpperCase())+'</span>':'';
 const dueTag=t=>{if(!t.due||!isOpen(t))return'';const c=t.due<S.today?'over':t.due<=shift(2)?'soon':'faint';
   return '<span class="small num '+c+'">'+esc(t.due.slice(5))+'</span>'};
 function toast(m){const d=document.createElement('div');d.className='toast';d.textContent=m;document.body.append(d);setTimeout(()=>d.remove(),2200)}
@@ -172,7 +225,8 @@ function toast(m){const d=document.createElement('div');d.className='toast';d.te
 const deep=new URLSearchParams(location.search).get('open');   // ?open=task:12 | deal:3 | project:5
 let deepDone=false;
 async function load(){
-  try{const r=await fetch('/api/state');S=await r.json();
+  try{const r=await fetch('/api/state');if(!r.ok)throw Error('state unavailable');S=await r.json();
+    if(!view)view=(S.mission_control?.missions||[]).length?'Missions':'Overview';
     if(deep&&!deepDone){deepDone=true;const[t,i]=deep.split(':');if(['task','deal','project'].includes(t)&&+i){open={type:t,id:+i};$('#drawer').style.transition='none'}}
     render();
     if(S.cost&&S.cost.loading)setTimeout(load,3000);}
@@ -189,12 +243,12 @@ async function act(payload,msg){
 /* ---------- shell ---------- */
 function render(){
   if(!S)return;
-  const tabs=[['Overview'],['Projects',S.projects.filter(p=>p.status==='active').length],
+  const tabs=[['Missions'],['Overview'],['Projects',S.projects.filter(p=>p.status==='active').length],
     ['Tasks',S.tasks.filter(isOpen).length],['Clients',S.deals.filter(d=>!['paid','lost'].includes(d.stage)).length],
     ['Agents'],['Journal']];
   $('#nav').innerHTML=tabs.map(([t,n])=>'<button class="'+(view===t?'on':'')+'" data-view="'+t+'">'+t+
     (n?'<span class="cnt">'+n+'</span>':'')+'</button>').join('');
-  const pages={Overview,Projects,Tasks,Clients,Agents,Journal};
+  const pages={Missions,Overview,Projects,Tasks,Clients,Agents,Journal};
   $('#app').innerHTML=(pages[view]||Overview)();
   if(view==='Tasks'&&taskMode==='Board')wireBoard('.tc','.col','status',(id,v)=>act({action:'task_set',id,status:v}));
   if(view==='Clients')wireBoard('.deal','.col','stage',(id,v)=>act({action:'deal_set',id,stage:v}));
@@ -210,7 +264,7 @@ $('#shade').onclick=()=>closeDrawer();
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&open)closeDrawer();
   if(e.target.matches('input,textarea,select'))return;
-  const k={'1':'Overview','2':'Projects','3':'Tasks','4':'Clients','5':'Agents','6':'Journal'}[e.key];
+  const k={'1':'Overview','2':'Projects','3':'Tasks','4':'Clients','5':'Agents','6':'Journal','7':'Missions'}[e.key];
   if(k){view=k;localStorage.setItem('agent-hq.view',view);render()}
   if(e.key==='n'&&view==='Tasks'){e.preventDefault();const i=$('#qa');if(i)i.focus()}
 });
@@ -218,6 +272,107 @@ $('#theme').onclick=()=>{const r=document.documentElement;const cur=r.dataset.th
   (matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');
   r.dataset.theme=cur==='light'?'dark':'light';localStorage.setItem('agent-hq.theme',r.dataset.theme)};
 if(localStorage.getItem('agent-hq.theme'))document.documentElement.dataset.theme=localStorage.getItem('agent-hq.theme');
+
+/* ---------- mission control / local execution ledger ---------- */
+let missionChoice=0, missionTaskChoice=0, showEvents=false, requeuePending=false;
+const MSTATUS={queued:'Queued',running:'Running',review:'In review',verified:'Verified',
+  interrupted:'Interrupted',failed:'Failed',blocked:'Blocked'};
+const byIdDesc=(a,b)=>b.id-a.id;
+const retryable=t=>['interrupted','failed','blocked'].includes(t.status);
+const inBudget=t=>Number.isInteger(t.max_attempts)&&Number.isInteger(t.attempt_count)&&t.attempt_count<t.max_attempts;
+const mtStatus=st=>{
+  const known=Object.prototype.hasOwnProperty.call(MSTATUS,st);
+  return '<span class="line tag st-'+(known?st:'queued')+'"><i class="ball"></i>'+esc(known?MSTATUS[st]:'Unknown')+'</span>';
+};
+const stamp=s=>{
+  const date=new Date(Number(s)*1000);
+  return s&&Number.isFinite(date.getTime())?date.toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}):'—';
+};
+const shortSha=x=>typeof x==='string'&&/^[0-9a-f]{40,64}$/i.test(x)?x.slice(0,12):'';
+const mid=x=>Number.isSafeInteger(x)&&x>0?x:0;
+const noRows=txt=>'<div class="zero">'+esc(txt)+'</div>';
+function taskInspector(t, attempts, proofs){
+  if(!t)return noRows('Add a task to inspect its attempts and proof.');
+  const current=attempts.find(a=>a.id===t.current_attempt_id);
+  const title='<div class="sectionhead"><span class="label">Task inspector</span><span class="num muted small">TASK '+mid(t.id)+'</span></div>'
+    +'<h3>'+esc(t.title)+'</h3>'+mtStatus(t.status);
+  const depends=t.depends_on||[];
+  const items=attempts.map(a=>{
+    const sha=shortSha(a.checkpoint_sha);
+    return '<div class="record"><div class="rowhead"><b>Attempt #'+mid(a.id)+'</b>'+mtStatus(a.status)+'</div>'
+      +esc(a.owner||'Unassigned')+(a.worktree_name?' · '+esc(a.worktree_name):'')
+      +(sha?' · <code title="'+esc(a.checkpoint_sha)+'">'+sha+'</code>':' · no checkpoint')+'</div>';
+  }).join('');
+  const proofRows=proofs.map(e=>{
+    const sha=shortSha(e.sha), checks=e.results||[];
+    return '<div class="proof"><div class="rowhead"><b>'+ (e.passed===true?'Checks passed':'Checks failed')+'</b><code title="'+esc(sha?e.sha:'')+'">'+esc(sha||'No SHA')+'</code></div>'
+      +'<div class="small muted">Attempt #'+mid(e.attempt_id)+' · '+esc(stamp(e.created_at))+'</div>'
+      +checks.map((r,i)=>'<div class="record"><span class="num">'+esc(r.label||'Check')+' '+(i+1)+'</span> · '+(r.timed_out?'timed out':r.output_truncated?'output limit reached':Number.isInteger(r.exit_code)?'exit '+r.exit_code:'no exit code')+(Number.isFinite(r.duration_ms)?' · '+r.duration_ms+' ms':'')+'</div>').join('')+'</div>';
+  }).join('');
+  const remaining=Math.max(0,(t.max_attempts||0)-(t.attempt_count||0));
+  const recovery=retryable(t)?'<div class="chunk"><div class="label">Recovery</div><div class="record">'+(inBudget(t)
+    ?remaining+' attempt'+(remaining===1?'':'s')+' left. Requeue only; a worker must claim the next attempt.</div><button class="btn recover" data-requeue="'+mid(t.id)+'"'+(requeuePending?' disabled':'')+'>Requeue task</button>'
+    :'Attempt limit reached. No more retries are available.</div>')+'</div>':'';
+  return title+recovery+(depends.length?'<div class="record">Depends on '+depends.map(id=>'#'+mid(id)).join(', ')+'</div>':'')
+    +'<div class="chunk"><div class="label">Checkpoint history</div>'+(items||noRows('No attempt has been claimed.'))+'</div>'
+    +'<div class="chunk"><div class="rowhead"><span class="label">Verification evidence</span><span class="small muted">'+(t.check_count||0)+' configured checks</span></div>'
+    +(proofRows||noRows(current&&current.checkpoint_sha?'Checkpoint saved. No check result has been recorded.':'No evidence yet. A checkpoint alone is not proof.'))+'</div>';
+}
+function Missions(){
+  const data=S.mission_control;
+  const missions=data&&data.missions||[];
+  const m=missions.find(x=>x.id===missionChoice)||missions.slice().sort(byIdDesc)[0];
+  const options=missions.map(x=>'<option value="'+mid(x.id)+'"'+(m&&x.id===m.id?' selected':'')+'>'+esc(x.title)+'</option>').join('');
+  const head='<div class="top"><div><div class="label"><i class="signal"></i> Workspace / local SQLite</div><h1>Mission control</h1></div><div class="tools">'
+    +(missions.length>1?'<select id="mission-switch" aria-label="Select mission">'+options+'</select>':'')
+    +'<button class="btn" data-mission-refresh>Refresh</button></div></div>';
+  if(!m)return '<section class="mc">'+head+'<div class="box"><h2>No missions yet</h2>'+noRows('Create a mission with the Agent HQ CLI or MCP tools. Tasks, checkpoints and verified results appear here as work is recorded.')+'</div></section>';
+  missionChoice=m.id;
+  const tasks=data.tasks.filter(t=>t.mission_id===m.id).sort((a,b)=>a.id-b.id);
+  const active=tasks.find(t=>t.id===missionTaskChoice)||tasks.find(retryable)||tasks.find(t=>t.status==='review')||tasks[0];
+  missionTaskChoice=active?active.id:0;
+  const selected=id=>active&&active.id===id;
+  const history=data.events.filter(e=>e.mission_id===m.id).sort(byIdDesc);
+  const attempts=data.attempts.filter(a=>a.mission_id===m.id);
+  const proofs=data.evidence.filter(p=>p.mission_id===m.id);
+  const count=fn=>tasks.filter(fn).length;
+  const verified=count(t=>t.status==='verified'), total=tasks.length, pct=total?Math.round(verified*100/total):0;
+  const project=proj(m.project_id);
+  const hero='<div class="mhero"><div><div class="label">Mission '+String(mid(m.id)).padStart(3,'0')+'</div><h2>'+esc(m.title)+'</h2><div class="line small">'+mtStatus(m.status)+(project?'<span class="muted">/ '+esc(project.name)+'</span>':'')+'</div></div>'
+    +'<div class="gauge"><div class="rowhead"><span class="progresscount">'+pct+'%</span><span class="small">'+verified+' of '+total+' verified</span></div><div class="track" role="progressbar" aria-label="Verified tasks" aria-valuenow="'+pct+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+pct+'%"></i></div>'
+    +'<span class="small muted">Only passed checks on a recorded commit count.</span></div></div>';
+  const quads=[['Queued',count(t=>t.status==='queued')],['Running',count(t=>t.status==='running')],['Awaiting proof',count(t=>t.status==='review')],['Needs attention',count(retryable)]];
+  const cards='<div class="quads">'+quads.map(([label,n])=>'<div class="metric"><span class="small muted">'+label+'</span><b>'+n+'</b></div>').join('')+'</div>';
+  const queue=tasks.map(t=>'<button class="mrow'+(selected(t.id)?' selected':'')+'" data-mtask="'+mid(t.id)+'" aria-pressed="'+Boolean(selected(t.id))+'"><span><strong>'+esc(t.title)+'</strong><span class="small muted"><span class="num">#'+mid(t.id)+'</span> · '+Number(t.attempt_count||0)+'/'+Number(t.max_attempts||0)+' attempts</span></span>'+mtStatus(t.status)+'</button>').join('');
+  const columns='<div class="mcols"><section class="box mqueue"><div class="sectionhead"><h2>Task queue</h2><span class="num small muted">'+total+' tasks</span></div><div class="queue">'+(queue||noRows('No tasks in this mission.'))+'</div></section>'
+    +'<section class="box inspector" style="scroll-margin-top:78px" id="mission-inspector" aria-label="Task inspector">'+taskInspector(active,attempts.filter(a=>selected(a.task_id)).sort(byIdDesc),proofs.filter(p=>selected(p.task_id)).sort(byIdDesc))+'</section>';
+  const events=(showEvents?history:history.slice(0,7)).map(e=>'<li class="event"><i class="ball"></i><b>'+esc(String(e.kind||'Event').replace(/[._-]/g,' '))+(e.status?' · '+esc(MSTATUS[e.status]||''):typeof e.passed==='boolean'?(e.passed?' · passed':' · failed'):'')+'</b><span class="evtask muted">'+(mid(e.task_id)?'Task #'+mid(e.task_id):'Mission')+(mid(e.attempt_id)?' · attempt #'+mid(e.attempt_id):'')+'</span><time>'+esc(stamp(e.created_at))+'</time></li>').join('');
+  const timeline='<section class="box timeline"><div class="sectionhead"><h2>Activity timeline</h2><span class="small muted">Newest first · '+history.length+' events</span></div>'
+    +(events?'<ol>'+events+'</ol>':noRows('No events recorded.'))+(history.length>7?'<button class="btn" data-all-events>'+(showEvents?'Show fewer':'Show all events')+'</button>':'')+'</section>';
+  return '<section class="mc">'+head+hero+cards+columns+timeline+'</div></section>';
+}
+document.addEventListener('change',e=>{
+  if(e.target.id==='mission-switch'){missionChoice=Number(e.target.value);missionTaskChoice=0;showEvents=false;render();$('#mission-switch')?.focus()}
+});
+document.addEventListener('click',async e=>{
+  const el=e.target.closest('[data-mtask],[data-requeue],[data-all-events],[data-mission-refresh]');
+  if(!el)return;
+  if(el.hasAttribute('data-mtask')){
+    missionTaskChoice=Number(el.dataset.mtask);render();
+    const inspector=$('#mission-inspector');
+    if(matchMedia('(max-width:750px)').matches&&inspector){inspector.setAttribute('tabindex','-1');inspector.focus();inspector.scrollIntoView({block:'start'})}
+    else document.querySelector('[data-mtask="'+missionTaskChoice+'"]')?.focus({preventScroll:true});
+  }else if(el.hasAttribute('data-requeue')){
+    if(requeuePending)return;
+    const id=Number(el.dataset.requeue), t=S.mission_control.tasks.find(t=>t.id===id);
+    if(!t||!retryable(t)||!inBudget(t)||!confirm('Return this task to the queue? This does not start a worker.'))return;
+    requeuePending=true;el.disabled=true;
+    try{await act({action:'mission_requeue',task_id:id},'Task queued. No worker was started.')}
+    catch(_){toast('Requeue not confirmed. Refresh before trying again.')}
+    finally{requeuePending=false;if(view==='Missions')render()}
+  }else if(el.hasAttribute('data-all-events')){showEvents=!showEvents;render();$('[data-all-events]')?.focus({preventScroll:true})}
+  else await load();
+});
 
 /* ---------- overview ---------- */
 function Overview(){
@@ -303,7 +458,7 @@ function Tasks(){
     +'<select onchange="F.project=this.value;render()">'+opt('','All projects',F.project)+S.projects.filter(p=>p.status!=='archive').map(p=>opt(p.id,p.name,F.project)).join('')+'</select>'
     +'<select onchange="F.assignee=this.value;render()">'+opt('','Anyone',F.assignee)+opt('none','Unassigned',F.assignee)+people.map(a=>opt(a,a,F.assignee)).join('')+'</select>'
     +'<input placeholder="Search" value="'+esc(F.q)+'" oninput="F.q=this.value;clearTimeout(window._qt);window._qt=setTimeout(()=>{render();const i=document.querySelector(\'.filters input\');i.focus();i.setSelectionRange(i.value.length,i.value.length)},200)">'
-    +'<span class="small faint">keys: 1-6 tabs · n new task · esc close</span></div>';
+    +'<span class="small faint">keys: 1-7 tabs · n new task · esc close</span></div>';
   const quick='<form class="quick" onsubmit="event.preventDefault();quickAdd(this)"><input id="qa" name="t" placeholder="New task… (Enter to add)" autocomplete="off">'
     +'<button class="btn primary">Add</button></form>';
   return '<div class="top"><div><h1>Tasks</h1><div class="muted">'+S.tasks.filter(isOpen).length+' open</div></div></div>'
@@ -366,7 +521,7 @@ function taskDrawer(){
     +'<input class="dt" value="'+esc(t.title)+'" onchange="'+set('title')+'">'
     +'<div class="fields"><label>Status</label>'+fieldSel('s',Object.entries(TST),t.status,set('status'))
     +'<label>Priority</label>'+fieldSel('p',[[0,'P0 urgent'],[1,'P1 this week'],[2,'P2 normal'],[3,'P3 someday']],t.priority,set('priority'))
-    +'<label>Assignee</label><input value="'+esc(t.assignee)+'" placeholder="me, codex, claude, agent name" onchange="'+set('assignee')+'">'
+    +'<label>Assignee</label><input value="'+esc(t.assignee)+'" placeholder="me, codex, agent name" onchange="'+set('assignee')+'">'
     +'<label>Due</label><input type="date" value="'+esc(t.due||'')+'" onchange="'+set('due')+'">'
     +'<label>Project</label>'+fieldSel('pr',[['','Inbox']].concat(S.projects.filter(p=>p.status!=='archive').map(p=>[p.id,p.name])),t.project_id,set('project_id'))
     +(t.status==='blocked'?'<label>Waiting for</label><input value="'+esc(t.blocked_by)+'" onchange="'+set('blocked_by')+'">':'')
@@ -390,12 +545,12 @@ function projectDrawer(){
     +'<label>Kind</label>'+fieldSel('k',[['own','Own product'],['client','Client work']],p.kind,set('kind'))
     +(p.kind==='client'?'<label>Client</label><input value="'+esc(p.client)+'" onchange="'+set('client')+'">':'')
     +'<label>Summary</label><input value="'+esc(p.summary)+'" onchange="'+set('summary')+'">'
-    +'<label>Legacy Claude estimate</label><span class="num">'+(cost?money(cost)+' / 30d':'—')+'</span></div>'
+    +'<label>Historical estimate</label><span class="num">'+(cost?money(cost)+' / 30d':'—')+'</span></div>'
     +'<label class="small muted">Where we left off</label><div class="card" style="margin:6px 0 18px;white-space:pre-wrap;color:var(--ink-2)">'+(esc(p.note)||'<span class="faint">Nothing yet</span>')+'</div>'
     +'<div class="ch"><h2>Open tasks</h2><button class="btn sm" onclick="F.project=\''+p.id+'\';view=\'Tasks\';closeDrawer();render()">Open board</button></div>'
     +'<div class="list">'+(ts.filter(isOpen).filter(t=>!t.parent_id).map(taskRow).join('')||'<div class="empty">No open tasks.</div>')+'</div>'
     +'<div class="ch" style="margin-top:18px"><h2>Journal</h2></div>'+(ent.map(entryHtml).join('')||'<div class="empty">No entries.</div>')
-    +'<div style="margin-top:22px"><button class="btn sm" onclick="if(confirm(\'Remove '+esc(p.name).replace(/&#39;/g,'')+' from Agent HQ? Tasks stay, the folder will not be auto-added again.\'))act({action:\'project_forget\',id:'+p.id+'},\'Removed\').then(closeDrawer)">Remove from Agent HQ</button></div>';
+    +'<div style="margin-top:22px"><button class="btn sm" onclick="if(confirm(\'Remove this project from Agent HQ? Tasks stay, the folder will not be auto-added again.\'))act({action:\'project_forget\',id:'+p.id+'},\'Removed\').then(closeDrawer)">Remove from Agent HQ</button></div>';
 }
 
 /* ---------- clients ---------- */
@@ -447,12 +602,12 @@ function Agents(){
   const c=S.cost||{total:0,by_project:{},by_day:{},calls:0};
   const rowsC=Object.entries(c.by_project).sort((a,b)=>b[1]-a[1]);
   const mx=Math.max(1,...rowsC.map(r=>r[1]));
-  const count=provider=>S.sessions.filter(s=>(s.provider||'claude')===provider).length;
-  const sess=S.sessions.filter(s=>!agentFilter||(s.provider||'claude')===agentFilter).slice(0,40);
-  const provider=s=>s.provider==='codex'?'<span class="pill" style="color:var(--ink);background:var(--accent-soft);border:1px solid var(--accent)">Codex</span>':'<span class="pill">Claude Code</span>';
+  const count=provider=>S.sessions.filter(s=>(s.provider||'imported')===provider).length;
+  const sess=S.sessions.filter(s=>!agentFilter||(s.provider||'imported')===agentFilter).slice(0,40);
+  const provider=s=>s.provider==='codex'?'<span class="pill" style="color:var(--ink);background:var(--accent-soft);border:1px solid var(--accent)">Codex</span>':'<span class="pill">'+esc(s.provider||'Imported')+'</span>';
   const dur=s=>{if(!s.ended_at)return'<span class="pill s-doing">open</span>';const m=(new Date(s.ended_at.replace(' ','T'))-new Date(s.started_at.replace(' ','T')))/6e4;return m<60?Math.round(m)+' min':(m/60).toFixed(1)+' h'};
   return '<div class="top"><div><h1>Agents</h1><div class="muted">'+count('codex')+' Codex sessions · '+S.sessions.filter(s=>s.provider==='codex'&&!s.ended_at).length+' open · no inferred billing</div></div></div>'
-    +'<div class="tabs2">'+[['','All sessions'],['codex','Codex ('+count('codex')+')'],['claude','Claude Code ('+count('claude')+')']].map(([k,n])=>'<button class="'+(agentFilter===k?'on':'')+'" onclick="agentFilter=\''+k+'\';render()">'+n+'</button>').join('')+'</div>'
+    +'<div class="tabs2">'+[['','All sessions'],['codex','Codex ('+count('codex')+')']].map(([k,n])=>'<button class="'+(agentFilter===k?'on':'')+'" onclick="agentFilter=\''+k+'\';render()">'+n+'</button>').join('')+'</div>'
     +'<div class="grid two" style="margin-top:0"><div class="card"><div class="ch"><h2>Legacy cost estimates</h2></div>'
     +(rowsC.length?'<table><tbody>'+rowsC.map(([id,v])=>{const p=proj(+id);return '<tr class="tr" '+(p?'data-proj="'+p.id+'"':'')+'><td>'+esc(p?p.name:'untracked')+'</td><td style="width:45%"><div class="prog"><i style="width:'+(v/mx*100)+'%;background:var(--accent)"></i></div></td><td class="right num">'+money(v)+'</td></tr>'}).join('')+'</tbody></table>'
       :'<div class="empty">No legacy transcript data. Codex costs are not estimated.</div>')+'</div>'
@@ -471,7 +626,7 @@ function Journal(){
 }
 
 /* ---------- snow: a quiet seasonal touch, toggled with the ❄ button ---------- */
-let snowOn=localStorage.getItem('agent-hq.snow')!=='off';
+let snowOn=localStorage.getItem('agent-hq.snow')==='on';
 (function(){
   const cv=$('#snow'),cx=cv.getContext('2d'),still=matchMedia('(prefers-reduced-motion: reduce)').matches;
   let fl=[],dpr=1;

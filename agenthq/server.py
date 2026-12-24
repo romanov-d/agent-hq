@@ -6,6 +6,8 @@ must be local, which blocks DNS-rebinding tricks.
 """
 import json
 import os
+import re
+from contextlib import closing
 import socket
 import subprocess
 import sys
@@ -24,17 +26,71 @@ LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]")
 _cost = {"at": 0.0, "data": None, "busy": False}
 
 
+def dashboard_missions(conn):
+    """The browser gets operational metadata, never input prompts, tokens, argv or logs."""
+    from agenthq import mission
+
+    snapshot = mission.snapshot(conn)
+    def pick(row, *keys):
+        return {key: row.get(key) for key in keys}
+
+    tasks = []
+    for row in snapshot["tasks"]:
+        task = pick(row, "id", "mission_id", "title", "status", "priority",
+                    "current_attempt_id", "attempt_count", "max_attempts", "depends_on")
+        task["check_count"] = len(row.get("checks") or [])
+        tasks.append(task)
+    attempts = []
+    for row in snapshot["attempts"]:
+        item = pick(row, "id", "mission_id", "task_id", "owner", "status", "checkpoint_sha",
+                    "lease_expires_at")
+        # No private absolute paths or session ids in the dashboard payload.
+        item["worktree_name"] = os.path.basename((row.get("worktree") or "").rstrip("/"))
+        attempts.append(item)
+    evidence = []
+    for row in snapshot["evidence"]:
+        item = pick(row, "id", "mission_id", "task_id", "attempt_id", "sha", "passed", "created_at")
+        item["results"] = []
+        for result in row.get("results", []):
+            details = pick(result, "exit_code", "duration_ms", "timed_out", "output_truncated")
+            argv = result.get("argv") or []
+            details["label"] = {"git": "Git check", "python3": "Python check", "python": "Python check"
+                                }.get(argv[0] if argv else "", "Check")
+            item["results"].append(details)
+        evidence.append(item)
+    events = []
+    statuses = {"queued", "running", "review", "verified", "interrupted", "failed", "blocked"}
+    for row in snapshot["events"]:
+        event = pick(row, "id", "mission_id", "task_id", "attempt_id", "kind", "created_at")
+        metadata = row.get("metadata") or {}
+        if metadata.get("status") in statuses:
+            event["status"] = metadata["status"]
+        if type(metadata.get("passed")) is bool:
+            event["passed"] = metadata["passed"]
+        events.append(event)
+    return {
+        "missions": [pick(r, "id", "project_id", "title", "status", "task_count", "verified_count")
+                     for r in snapshot["missions"]],
+        "tasks": tasks, "attempts": attempts, "evidence": evidence,
+        "events": events,
+    }
+
+
 def cost_cached(conn):
     """Transcript parsing can take seconds on a long history, so it never blocks a request:
     the first call starts a background job and returns a placeholder, later calls get the
     cached numbers, refreshed in the background every 5 minutes."""
+    if not os.environ.get("AGENTHQ_TRANSCRIPTS"):
+        # Import historical estimates explicitly; Codex-first workspaces need no transcript scan.
+        return {"days": 30, "total": 0, "calls": 0, "by_project": {}, "by_day": {}}
     stale = _cost["data"] is None or time.time() - _cost["at"] > 300
     if stale and not _cost["busy"]:
         _cost["busy"] = True
 
         def refresh():
             try:
-                _cost["data"] = core.agent_cost(core.connect(), 30)
+                with closing(core.connect()) as worker_conn:
+                    _cost["data"] = core.agent_cost(worker_conn, 30)
                 _cost["at"] = time.time()
             finally:
                 _cost["busy"] = False
@@ -44,8 +100,21 @@ def cost_cached(conn):
 
 
 def do_action(a):
-    conn = core.connect()
+    if not isinstance(a, dict):
+        raise ValueError("expected an action object")
+    with closing(core.connect()) as conn:
+        return _apply_action(conn, a)
+
+
+def _apply_action(conn, a):
     act = a.get("action")
+    if act == "mission_requeue":
+        if (set(a) != {"action", "task_id"} or type(a["task_id"]) is not int
+                or not 0 < a["task_id"] < 2**63):
+            raise ValueError("expected one positive integer task_id")
+        from agenthq import mission
+        mission.requeue(conn, a["task_id"])
+        return {"task_id": a["task_id"]}
     pid = lambda: a.get("project_id") or None
     if act == "task_add":
         return {"id": core.add_task(conn, a["title"], pid(), a.get("parent_id"),
@@ -91,23 +160,31 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Frame-Options", "DENY")
         self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' "
-                         "'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:")
+                         "'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+                         "object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         self.end_headers()
         self.wfile.write(data)
 
     def _host_ok(self):
-        host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
-        return host in LOCAL_HOSTS
+        hosts = self.headers.get_all("Host") or []
+        if len(hosts) != 1:
+            return False
+        return bool(re.fullmatch(r"(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?", hosts[0]))
 
     def do_GET(self):
         if not self._host_ok():
             return self._send(403, {"error": "forbidden host"})
         path = self.path.split("?")[0]
         if path == "/api/state":
-            conn = core.connect()
-            st = core.state(conn)
-            st["cost"] = cost_cached(conn)
+            with closing(core.connect()) as conn:
+                # One read transaction pins mission counts, evidence and events to the same snapshot.
+                conn.execute("BEGIN")
+                st = core.state(conn)
+                st["mission_control"] = dashboard_missions(conn)
+                st["cost"] = cost_cached(conn)
             return self._send(200, st)
         if path in ("/", "/index.html"):
             with open(PAGE, "rb") as f:
@@ -117,10 +194,16 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._host_ok() or self.headers.get("X-AgentHQ") != "1":
             return self._send(403, {"error": "forbidden"})
+        origin = self.headers.get("Origin")
+        if ((origin is not None and origin != "http://" + self.headers["Host"])
+                or self.headers.get("Sec-Fetch-Site") == "cross-site"):
+            return self._send(403, {"error": "forbidden origin"})
         if self.path != "/api/action":
             return self._send(404, {"error": "not found"})
         try:
             n = int(self.headers.get("Content-Length") or 0)
+            if n < 0:
+                return self._send(400, {"error": "invalid length"})
             if n > 1_000_000:
                 return self._send(413, {"error": "too large"})
             payload = json.loads(self.rfile.read(n) or b"{}")
