@@ -214,3 +214,128 @@ class RunnerTests(unittest.TestCase):
         attempt, = self.attempts()
         self.assertEqual(attempt["status"], "interrupted")
         self.assertNotEqual(attempt["checkpoint_sha"], self.initial)
+
+    def _add_checked_parent(self, body):
+        check = [sys.executable, "-c", body]
+        with contextlib.closing(core.connect(str(self.db))) as conn:
+            return mission.add_task(conn, self.mid, "Synthetic task parent",
+                                    checks=[{"argv": check, "timeout": 10}])["id"]
+
+    def _add_child(self, parents):
+        with contextlib.closing(core.connect(str(self.db))) as conn:
+            return mission.add_task(conn, self.mid, "Synthetic task child",
+                                    depends_on=parents)["id"]
+
+    def _verify_parent(self, parent_id):
+        # A real local Python check in a synthetic repository. This fixture uses
+        # D1's internal trusted persistence boundary, not the production checker.
+        with contextlib.closing(core.connect(str(self.db))) as conn:
+            parent = mission.get_task(conn, parent_id)
+            a = mission.get_attempt(conn, parent["current_attempt_id"])
+            argv = parent["checks"][0]["argv"]
+            self.assertEqual(self.git("-C", a["worktree"], "rev-parse", "HEAD"), a["checkpoint_sha"])
+            rc = subprocess.run(argv, cwd=a["worktree"], timeout=10).returncode
+            self.assertEqual(rc, 0)
+            mission.record_verification(conn, parent_id, a["id"], a["checkpoint_sha"],
+                                        True, [{"argv": argv, "exit_code": rc}])
+            return a
+
+    def _complete_initial_task(self):
+        # The default test fixture already contains an independent first task.
+        # Move it to review; it must never be treated as a verified dependency.
+        self.assertEqual(self.invoke()["id"], self.tid)
+
+    def test_child_inherits_verified_checkpoint_only_and_keeps_basis_on_retry(self):
+        self._complete_initial_task()
+        parent = self._add_checked_parent("assert open('parent.txt').read() == 'verified'")
+        child = self._add_child([parent])
+        self.write_fake("Path('parent.txt').write_text('verified')")
+        self.assertEqual(self.invoke()["id"], parent)
+        # Review is not verification; scheduler must not claim dependent work.
+        self.assertIsNone(self.invoke())
+        a = self._verify_parent(parent)
+        tree = Path(a["worktree"])
+        # A later local commit is not part of the proof and must be excluded.
+        (tree / "later.txt").write_text("unverified")
+        self.git("-C", str(tree), "add", "later.txt")
+        self.git("-C", str(tree), "commit", "-m", "Unverified later commit")
+        self.write_fake("assert Path('parent.txt').read_text() == 'verified'\n"
+                        "assert not Path('later.txt').exists()\n"
+                        "Path('child.txt').write_text('partial child')\ntime.sleep(10)")
+        result = self.invoke(timeout=0.6)
+        self.assertEqual((result["id"], result["status"]), (child, "interrupted"))
+        interrupted = self.attempts()[-1]
+        self.assertEqual(self.git("-C", interrupted["worktree"], "rev-parse", "HEAD^"), a["checkpoint_sha"])
+        with contextlib.closing(core.connect(str(self.db))) as conn:
+            mission.requeue(conn, child)
+        self.write_fake("assert Path('parent.txt').read_text() == 'verified'\n"
+                        "assert Path('child.txt').read_text() == 'partial child'\n"
+                        "assert not Path('later.txt').exists()\nPath('child.txt').write_text('finished child')")
+        self.assertEqual(self.invoke()["status"], "review")
+        self.assertEqual(self.git("-C", self.attempts()[-1]["worktree"], "rev-parse", "HEAD^"),
+                         interrupted["checkpoint_sha"])
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.initial)
+        self.assertFalse((self.repo / "parent.txt").exists())
+        self.assertEqual((tree / "later.txt").read_text(), "unverified")
+
+    def test_prerequisite_conflict_is_retained_and_cannot_start_worker(self):
+        self._complete_initial_task()
+        first = self._add_checked_parent("assert open('readme').read() == 'first'")
+        second = self._add_checked_parent("assert open('readme').read() == 'second'")
+        child = self._add_child([second, first])  # Input order does not control merge order.
+        self.write_fake("Path('readme').write_text('first')")
+        self.assertEqual(self.invoke()["id"], first)
+        a = self._verify_parent(first)
+        self.write_fake("Path('readme').write_text('second')")
+        self.assertEqual(self.invoke()["id"], second)
+        b = self._verify_parent(second)
+        start_marker = self.root / "worker-started"
+        self.write_fake("Path(%r).touch()" % str(start_marker))
+        result = self.invoke()
+        self.assertEqual((result["id"], result["status"]), (child, "blocked"))
+        failed = self.attempts()[-1]
+        self.assertIn("Prerequisite task %d merge failed" % second, failed["summary"])
+        tree = Path(failed["worktree"])
+        self.assertTrue(self.git("-C", str(tree), "ls-files", "-u"))
+        self.assertFalse(start_marker.exists())
+        self.assertEqual(failed["checkpoint_sha"], a["checkpoint_sha"])
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.initial)
+        self.assertEqual((self.repo / "readme").read_text(), "baseline\n")
+        self.assertEqual((Path(a["worktree"]) / "readme").read_text(), "first")
+        self.assertEqual((Path(b["worktree"]) / "readme").read_text(), "second")
+
+    def test_two_nonconflicting_verified_parents_are_both_inherited(self):
+        self._complete_initial_task()
+        a_id = self._add_checked_parent("assert open('a').read() == 'a'")
+        b_id = self._add_checked_parent("assert open('b').read() == 'b'")
+        child = self._add_child([b_id, a_id])
+        self.write_fake("Path('a').write_text('a')")
+        self.assertEqual(self.invoke()["id"], a_id)
+        a = self._verify_parent(a_id)
+        self.write_fake("Path('b').write_text('b')")
+        self.assertEqual(self.invoke()["id"], b_id)
+        b = self._verify_parent(b_id)
+        self.write_fake("assert Path('a').read_text() == 'a'\nassert Path('b').read_text() == 'b'")
+        result = self.invoke()
+        self.assertEqual((result["id"], result["status"]), (child, "review"))
+        attempt = self.attempts()[-1]
+        # With no worker changes, HEAD is a local merge commit whose parents
+        # are the verified exact SHAs in deterministic order.
+        self.assertEqual(self.git("-C", attempt["worktree"], "rev-parse", "HEAD^1"), a["checkpoint_sha"])
+        self.assertEqual(self.git("-C", attempt["worktree"], "rev-parse", "HEAD^2"), b["checkpoint_sha"])
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.initial)
+
+    def test_swapped_verified_prerequisite_is_rejected(self):
+        self._complete_initial_task()
+        parent = self._add_checked_parent("assert open('parent').read() == 'a'")
+        child = self._add_child([parent])
+        self.write_fake("Path('parent').write_text('a')")
+        self.assertEqual(self.invoke()["id"], parent)
+        a = self._verify_parent(parent)
+        tree = Path(a["worktree"])
+        tree.rename(tree.with_name("preserved-parent"))
+        tree.symlink_to(self.repo, target_is_directory=True)
+        result = self.invoke()
+        self.assertEqual((result["id"], result["status"]), (child, "blocked"))
+        self.assertIn("worktree or checkpoint invalid", result["runner_message"])
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.initial)

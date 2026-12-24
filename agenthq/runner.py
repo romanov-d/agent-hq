@@ -39,6 +39,7 @@ def _git(path, *args, capture=True):
     try:
         proc = subprocess.run(
             ["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
+             "-c", "rerere.enabled=false", "-c", "merge.autoStash=false",
              "-c", "user.name=Agent HQ Checkpoint", "-c", "user.email=checkpoint@localhost",
              "-C", str(path), *args], env=_git_env(), timeout=45,
             stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -100,6 +101,58 @@ def _base(conn, job, root, repo, mid):
     _git(old, "merge-base", "--is-ancestor", sha, "HEAD")
     return sha
 
+
+
+def _dependency_shas(conn, job, mid, root, repo):
+    """Read immutable verified commits, not the current HEAD of a parent's branch."""
+    result = []
+    for tid in sorted(job["depends_on"]):
+        parent = mission.get_task(conn, tid)
+        if (parent["mission_id"] != mid or parent["project_id"] != job["project_id"]
+                or parent["status"] != "verified" or not parent["current_attempt_id"]):
+            raise RunnerError("Prerequisite task %d is not verified for this mission" % tid)
+        attempt = mission.get_attempt(conn, parent["current_attempt_id"])
+        name = _name(mid, tid, attempt["id"])
+        tree = root / name
+        sha = _sha(attempt["checkpoint_sha"])
+        if (attempt["task_id"] != tid or attempt["mission_id"] != mid
+                or attempt["status"] != "verified" or attempt["worktree"] != str(tree)):
+            raise RunnerError("Prerequisite task %d has no owned verified checkpoint" % tid)
+        try:
+            _tree_ok(repo, tree, name)
+            _git(tree, "merge-base", "--is-ancestor", sha, "HEAD")
+        except RunnerError as exc:
+            raise RunnerError("Prerequisite task %d worktree or checkpoint invalid" % tid) from exc
+        result.append((tid, sha))
+    return result
+
+
+def _inherit_dependencies(conn, job, mid, repo, root, tree, name, renew, base):
+    """Integrate only verified SHA(s), in stable task-ID order, in the new attempt.
+
+    A retry may start from its own prior checkpoint (possibly already containing
+    prerequisites). Git then sees those SHAs as ancestors and makes no changes.
+    A conflict is left in the isolated tree; never rewrite or auto-resolve.
+    """
+    for tid, sha in _dependency_shas(conn, job, mid, root, repo):
+        renew()
+        try:
+            _git(tree, "merge", "--ff", "--no-edit", "--no-gpg-sign", sha, capture=False)
+        except RunnerError as exc:
+            # Failed merge preserves the index, conflicting files and last clean
+            # checkpoint. The parent branches and primary checkout are untouched.
+            message = "Prerequisite task %d merge failed; isolated conflict retained" % tid
+            renew()
+            raise RunnerError(message) from exc
+        renew()
+        _tree_ok(repo, tree, name)
+        _git(tree, "merge-base", "--is-ancestor", sha, "HEAD")
+        if _git(tree, "status", "--porcelain", "--untracked-files=all"):
+            raise RunnerError("Prerequisite merge left a dirty worktree")
+        base = _head(tree)
+        mission.checkpoint(conn, job["id"], job["lease_token"], base, str(tree),
+                           summary="Verified prerequisite task %d inherited" % tid)
+    return base
 
 def _secret_path(path):
     bits = Path(os.fsdecode(path)).parts
@@ -204,7 +257,10 @@ def run_next(db_path, mission_id, owner, *, project_root, worktree_root,
 
     Returns a task dict, or None if nothing was claimable. After interruption or
     failure the operator must requeue. A fresh worktree next time starts from the
-    last persisted checkpoint; no automatic retry, session replay, or merge.
+    last persisted checkpoint; verified prerequisites are merged into that tree
+    automatically in task-ID order. No automatic retry, session replay, primary
+    merge or push. Independent tasks begin at the primary HEAD at claim time;
+    the mission does not pin a common base revision.
     """
     if allow_execute is not True:
         raise PermissionError("Explicit local execution authorization is required")
@@ -246,6 +302,7 @@ def run_next(db_path, mission_id, owner, *, project_root, worktree_root,
             _git(repo, "worktree", "add", "-b", "agent-hq/" + name, str(tree), base, capture=False)
             _tree_ok(repo, tree, name)
             mission.checkpoint(conn, tid, token, base, str(tree), summary="Starting checkpoint")
+            base = _inherit_dependencies(conn, job, mission_id, repo, root, tree, name, renew, base)
             prompt = ("Work only in this isolated Git worktree. Do not merge, push, change "
                       "branches, publish, or read another workspace. Your answer does not "
                       "verify the task.\nStarting commit: %s\nTask: %s\n%s\n"
@@ -265,5 +322,15 @@ def run_next(db_path, mission_id, owner, *, project_root, worktree_root,
             status, message = "blocked", "Local process error; check the retained working tree"
         # Never finish or report an outcome after expiry/another owner's claim.
         renew()
+        if status == "blocked":
+            # Preserve the last recorded commit even if the working tree is now
+            # conflicted/dirty. Store only this runner's fixed diagnostic, never
+            # CLI output. An attempt blocked before any checkpoint has no anchor.
+            recorded = mission.get_attempt(conn, aid)
+            if recorded["checkpoint_sha"]:
+                mission.checkpoint(conn, tid, token, recorded["checkpoint_sha"],
+                                   recorded["worktree"], summary=message)
         mission.finish_attempt(conn, tid, token, status, message=message)
-        return mission.get_task(conn, tid)
+        result = mission.get_task(conn, tid)
+        result["runner_message"] = message
+        return result
