@@ -280,37 +280,63 @@ PROJECT_FIELDS = ("name", "status", "section", "kind", "client", "priority", "su
                   "parent_id", "path")
 
 
+def _has_missions(conn, pid):
+    return conn.execute("SELECT 1 FROM missions WHERE project_id=? LIMIT 1", (pid,)).fetchone() is not None
+
+
 def set_project(conn, pid, **fields):
-    for k, v in fields.items():
-        if k not in PROJECT_FIELDS:
-            raise ValueError(f"cannot set project field: {k}")
-        if k == "status" and v not in PROJECT_STATUSES:
-            raise ValueError(f"status must be one of {PROJECT_STATUSES}")
-        if k == "section" and v not in SECTIONS:
-            raise ValueError(f"section must be one of {SECTIONS}")
-        if k in ("priority", "parent_id") and v not in (None, ""):
-            v = int(v)
-        if k == "parent_id" and v and int(v) == int(pid):
-            raise ValueError("a project cannot be its own parent")
-        conn.execute(f"UPDATE projects SET {k} = ?, updated_at = ? WHERE id = ?",
-                     (v if v != "" or k not in ("parent_id",) else None, now(), pid))
-    conn.commit()
+    # Serializing with create_mission keeps a mission's registered repository
+    # stable, including while a worker has not yet pinned its first commit.
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        if "path" in fields:
+            project = conn.execute("SELECT path FROM projects WHERE id=?", (pid,)).fetchone()
+            if project and fields["path"] != project["path"] and _has_missions(conn, pid):
+                raise ValueError("This project has mission history. Register the other repository as a new project.")
+        for k, v in fields.items():
+            if k not in PROJECT_FIELDS:
+                raise ValueError(f"cannot set project field: {k}")
+            if k == "status" and v not in PROJECT_STATUSES:
+                raise ValueError(f"status must be one of {PROJECT_STATUSES}")
+            if k == "section" and v not in SECTIONS:
+                raise ValueError(f"section must be one of {SECTIONS}")
+            if k in ("priority", "parent_id") and v not in (None, ""):
+                v = int(v)
+            if k == "parent_id" and v and int(v) == int(pid):
+                raise ValueError("a project cannot be its own parent")
+            conn.execute(f"UPDATE projects SET {k} = ?, updated_at = ? WHERE id = ?",
+                         (v if v != "" or k not in ("parent_id",) else None, now(), pid))
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
 
 
 def forget_project(conn, pid):
-    """Remove a project from Agent HQ and remember not to auto-add its folder again."""
-    p = conn.execute("SELECT * FROM projects WHERE id = ?", (pid,)).fetchone()
-    if not p:
-        raise ValueError("no such project")
-    if p["path"]:
-        conn.execute("INSERT OR REPLACE INTO ignored (path, at) VALUES (?, ?)", (p["path"], now()))
-    conn.execute("UPDATE tasks SET project_id = NULL WHERE project_id = ?", (pid,))
-    conn.execute("UPDATE entries SET project_id = NULL WHERE project_id = ?", (pid,))
-    conn.execute("UPDATE sessions SET project_id = NULL WHERE project_id = ?", (pid,))
-    conn.execute("UPDATE deals SET project_id = NULL WHERE project_id = ?", (pid,))
-    conn.execute("UPDATE projects SET parent_id = NULL WHERE parent_id = ?", (pid,))
-    conn.execute("DELETE FROM projects WHERE id = ?", (pid,))
-    conn.commit()
+    """Remove a project without orphaning or silently erasing mission evidence.
+
+    A project with mission history can be archived; unlike the legacy task
+    associations, mission records require their original repository identity.
+    """
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        p = conn.execute("SELECT * FROM projects WHERE id = ?", (pid,)).fetchone()
+        if not p:
+            raise ValueError("no such project")
+        if _has_missions(conn, pid):
+            raise ValueError("This project has mission history. Archive it instead to retain checkpoints and evidence.")
+        if p["path"]:
+            conn.execute("INSERT OR REPLACE INTO ignored (path, at) VALUES (?, ?)", (p["path"], now()))
+        conn.execute("UPDATE tasks SET project_id = NULL WHERE project_id = ?", (pid,))
+        conn.execute("UPDATE entries SET project_id = NULL WHERE project_id = ?", (pid,))
+        conn.execute("UPDATE sessions SET project_id = NULL WHERE project_id = ?", (pid,))
+        conn.execute("UPDATE deals SET project_id = NULL WHERE project_id = ?", (pid,))
+        conn.execute("UPDATE projects SET parent_id = NULL WHERE parent_id = ?", (pid,))
+        conn.execute("DELETE FROM projects WHERE id = ?", (pid,))
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
 
 
 def scan(roots, depth=3):

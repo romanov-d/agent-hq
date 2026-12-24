@@ -71,6 +71,10 @@ class MissionTest(unittest.TestCase):
     def test_ids_not_recycled_after_project_removed(self):
         first = self.add()
         old = self.claim()
+        # Simulate explicit offline deletion of the mission itself before legacy
+        # project removal. No public project action deletes mission history.
+        self.conn.execute("DELETE FROM missions WHERE id=?", (self.mid,))
+        self.conn.commit()
         core.forget_project(self.conn, self.project)
         new_project = self.conn.execute("INSERT INTO projects(slug,name) VALUES('sample2','Sample 2')").lastrowid
         self.conn.commit()
@@ -82,6 +86,73 @@ class MissionTest(unittest.TestCase):
         self.assertGreater(new_mid, self.mid)
         self.assertGreater(new_tid, first)
         self.assertGreater(new_attempt["attempt_id"], old["attempt_id"])
+
+    def test_mission_history_cannot_be_forgotten_or_rebound(self):
+        tid = self.add()
+        old = self.review(tid)
+        m.record_verification(self.conn, tid, old["attempt_id"], SHA, True,
+                              [result(c) for c in CHECKS])
+        expected = m.snapshot(self.conn, self.mid)
+        with self.assertRaisesRegex(ValueError, "Archive"):
+            core.forget_project(self.conn, self.project)
+        with self.assertRaisesRegex(ValueError, "new project"):
+            core.set_project(self.conn, self.project, name="unintended", path="/tmp/different-repo")
+        self.assertEqual(self.conn.execute("SELECT name FROM projects WHERE id=?", (self.project,)).fetchone()[0],
+                         "Sample")
+        self.assertFalse(self.conn.in_transaction)
+        self.assertEqual(m.snapshot(self.conn, self.mid), expected)
+        self.assertFalse(self.conn.execute("SELECT * FROM ignored").fetchall())
+        core.set_project(self.conn, self.project, status="archive")
+        self.assertEqual(m.snapshot(self.conn, self.mid), expected)
+        self.assertEqual(core.resolve_project(self.conn, self.project)["status"], "archive")
+
+    def test_mission_creation_serialized_with_forgetting_project(self):
+        project = self.conn.execute("INSERT INTO projects(slug,name) VALUES('race','Race')").lastrowid
+        self.conn.commit()
+        gate = threading.Barrier(2)
+        def race(create):
+            c = core.connect(self.path)
+            try:
+                gate.wait(5)
+                if create:
+                    m.create_mission(c, project, "New")
+                else:
+                    core.forget_project(c, project)
+                return True
+            except ValueError:
+                return False
+            finally:
+                c.close()
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            created, forgotten = list(pool.map(race, (True, False)))
+        self.assertNotEqual(created, forgotten)
+        self.assertEqual(bool(m.list_missions(self.conn, project)), created)
+        self.assertEqual(bool(self.conn.execute("SELECT id FROM projects WHERE id=?", (project,)).fetchone()),
+                         created)
+
+    def test_mission_creation_serialized_with_repository_rebind(self):
+        project = self.conn.execute("INSERT INTO projects(slug,name,path) VALUES('race','Race','/tmp/old')").lastrowid
+        self.conn.commit()
+        gate = threading.Barrier(2)
+        def race(create):
+            c = core.connect(self.path)
+            try:
+                gate.wait(5)
+                if create:
+                    m.create_mission(c, project, "New")
+                else:
+                    core.set_project(c, project, path="/tmp/new")
+                return True
+            except ValueError:
+                return False
+            finally:
+                c.close()
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            created, moved = list(pool.map(race, (True, False)))
+        self.assertTrue(created)
+        self.assertEqual(core.resolve_project(self.conn, project)["path"], "/tmp/new" if moved else "/tmp/old")
+        with self.assertRaises(ValueError):
+            core.set_project(self.conn, project, path="/tmp/third")
 
     def test_dependency_waits_for_verified_proof_not_worker_or_legacy_done(self):
         first = self.add(priority=3)
