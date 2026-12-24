@@ -5,6 +5,8 @@
 - Track missions, dependencies, fenced leases, per-attempt checkpoints and exact-commit check results in SQLite.
 - Run a Codex task in a separate Git worktree. Explicitly requeue failed/interrupted attempts from their last checkpoint.
 - Distinguish work submitted for review from work independently verified by local checks.
+- Pin the initial project revision, inherit verified dependencies, and supervise a bounded pool of workers. Verification remains a separate opt-in.
+- Verify tracked Node built-in tests, Python unittests or Git whitespace checks without a general shell endpoint.
 - Inspect mission progress and evidence in the local dashboard. Use the CLI to authorize worker execution and verification.
 - Add a no-account, reproducible interruption/recovery demo, contention check and offline CI matrix.
 

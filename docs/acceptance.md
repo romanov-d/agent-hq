@@ -11,6 +11,8 @@ These are release gates, not a claim that every OS, editor or model has already 
 | Project is not overwritten | Compare original repository HEAD and tracked files before/after | Demo or runner modified the user's current branch |
 | Dependencies and lease expiry | Dependency is not claimable until verified; expired owners cannot write authoritative state | An abandoned worker overrides new work |
 | Install/uninstall | Start with unrelated hook and MCP entries in temporary config; repeat install/uninstall | Lost config or duplicate hooks |
+| Parallel supervision | Bounded number of launches, opt-in verification, separate worktrees and one pinned mission base | Duplicate jobs, silent requeue or parentless dependent task |
+| Node proof | Tracked Node built-in test passes; empty/skip-only/failing suite does not | Treating an empty file wrapper or zero checks as proof |
 | Visibility | Test empty state and populated snapshot; review status/evidence at phone width | Stale event count or self-reported completion shown as verification |
 
 ## Commands

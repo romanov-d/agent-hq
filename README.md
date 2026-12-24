@@ -37,7 +37,16 @@ bin/agent-hq install
 bin/agent-hq doctor
 ```
 
-Review and trust the local hooks using Codex's hook controls. Start a new session in a repository. To remove this checkout's registrations, use `bin/agent-hq uninstall`. Existing projects and the local database are not removed. A desktop plugin import is separate from the CLI workflow.
+Review the local hooks in Codex using `/hooks` after restart. Start a new session in a repository. To remove this checkout's managed registrations use `bin/agent-hq uninstall`; this preserves the local database and unrelated config.
+
+**Alternative: install the plugin and bundled skills.** If your Codex CLI supports local marketplaces, use this **instead of** the managed install, not in addition:
+
+```bash
+codex plugin marketplace add "$PWD"
+codex plugin add agent-hq@agent-hq-local
+```
+
+Restart and review the hooks. The two routes register the same integration; using both can run hooks twice.
 
 ## Run a mission in a trusted project
 
@@ -53,12 +62,24 @@ bin/agent-hq -p "$SLUG" mission verify "$TASK" --allow-execute
 bin/agent-hq -p "$SLUG" mission list "$MISSION"
 ```
 
-Use a worktree root **outside** the project and reuse it across attempts. Real runs consume your own Codex quota. Independent first attempts start from the project HEAD at **claim time**. There is no single base pinned at mission creation: keep that branch stable if all tasks must start from the same commit, and commit your intended starting files first. On a retry, the runner uses the **last saved checkpoint**, not the previous conversation or uncommitted edits from a killed process.
+Use a worktree root **outside** the project and reuse it across attempts. Real runs consume your own Codex quota. Commit your intended starting files first. The runner pins the project HEAD when a mission is first run, not when it is created. Independent first attempts then use that pinned base; later changes to your primary branch are not silently included. On a retry, the runner uses the **last saved checkpoint**, not the previous conversation or uncommitted edits from a killed process.
 
 - **Dependencies:** add `--depends-on PREVIOUS_TASK_ID` to a new task. A prerequisite must be verified before the dependent task is claimable. Its verified changes are integrated in the dependent attempt's isolated checkout; conflicts block the attempt for inspection instead of being silently resolved. This does not merge back to your project's branch.
 - **Recovery:** if a worker fails or is interrupted, inspect the checkpoint, then `bin/agent-hq -p "$SLUG" mission requeue "$TASK"` and run again. For a disappeared worker, wait for its lease to lapse, then use `bin/agent-hq -p "$SLUG" mission expire "$MISSION"` before requeue. An active lease is not taken away. No automatic push, merge to your main branch or infinite retries.
-- **Proof:** inspect a trusted checkout before authorizing tests; a test in a repository is executable code. A passed check is evidence for that check and commit, not proof of overall correctness or a security audit. For example, Python unittest discovery and Git whitespace checks are supported; arbitrary shell commands are not.
+- **Proof:** inspect a trusted checkout before authorizing tests; a test in a repository is executable code. A passed check is evidence for that check and commit, not proof of overall correctness or a security audit. The checker supports Python unittest, Git whitespace checks and Node built-in tests (for example `["node","--test","tests/example.test.js"]` for a tracked test file). It does not install dependencies or execute arbitrary shell commands.
 - **Performance:** the demo proves specific handoff and verification behavior locally. There is no model-backed speedup or cost benchmark in this release.
+
+### Run several ready tasks
+
+Start one local supervisor instead of launching one worker command per task:
+
+```bash
+bin/agent-hq -p "$SLUG" mission supervise "$MISSION" --owner team --workers 3 \
+  --project-root "$PROJECT" --worktree-root "$HOME/agent-hq-worktrees" \
+  --max-launches 6 --allow-execute
+```
+
+This authorizes up to three concurrent worker processes, not unlimited retries. Without `--allow-verify`, completed changes wait in review. Only add `--allow-verify` if you have already reviewed and trust the repository's checks. Decreasing the launch limit bounds attempts, not tokens or provider cost.
 
 ## What you get
 
@@ -103,7 +124,7 @@ bin/agent-hq log --help
 | AGENTHQ_AUTO_REGISTER | 1 | Set 0 to disable automatic registration |
 | AGENTHQ_PROJECT_DIR | unset | Optional explicit default MCP project |
 
-Codex session metrics are local counts, not billing estimates. Existing stores are migrated additively. Historical provider records and any legacy cost estimates remain separate from mission evidence.
+Codex session metrics are local counts, not billing estimates. Existing stores are migrated additively. The dashboard does not read chat transcripts; historical provider records remain separate from mission evidence.
 
 ## Privacy and safety
 
