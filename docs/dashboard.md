@@ -28,27 +28,27 @@ Visit `http://127.0.0.1:7788`. The browser shows stored data and definitions ret
 | Journal | Recorded results, decisions, blockers and notes with project/kind filtering |
 | Clients | Local deals and recorded payments, grouped by currency rather than adding incompatible currencies |
 
-[Overview](img/dashboard-overview.png) · [Missions](img/mission-dark.png) · [Projects](img/dashboard-projects.png) · [Tasks](img/dashboard-tasks.png) · [Agents](img/dashboard-agents.png) · [Journal](img/dashboard-journal.png) · [Clients](img/dashboard-clients.png)
+[Overview](img/dashboard-overview-v06.png) · [Missions](img/mission-dark-v06.png) · [Projects](img/dashboard-projects-v06.png) · [Tasks](img/dashboard-tasks-v06.png) · [Agents](img/dashboard-agents-v06.png) · [Journal](img/dashboard-journal-v06.png) · [Clients](img/dashboard-clients-v06.png)
 
-![Overview with project and activity details](img/dashboard-overview.png)
+![Overview with project and activity details](img/dashboard-overview-v06.png)
 
 ### Mission control
 
 Missions separate a task's status, an individual attempt's checkpoint and the independent evidence on that exact commit. An expired lease can be recorded as interrupted. A valid lease is not proof that the worker is still running. Requeue never launches a new worker. Start a trusted run or verification explicitly with the CLI from your chosen project; the [README](../README.md#run-a-mission) includes the commands.
 
-![Mission control with the synthetic recovery example](img/mission-dark.png)
+![Mission control with the synthetic recovery example](img/mission-dark-v06.png)
 
-The mission screenshots use disposable fixture data. The measured recovery demo has one task with an interrupted attempt, a failed check on the next commit, and verified evidence on the corrected commit. Additional fictional queue/lease rows illustrate the interface. [Light view](img/mission-light.png) · [Recovery inspector](img/mission-recovery.png) · [Worker claims](img/mission-workers.png).
+The mission screenshots use disposable fixture data. The measured recovery demo has one task with an interrupted attempt, a failed check on the next commit, and verified evidence on the corrected commit. Additional fictional queue/lease rows illustrate the interface. [Light view](img/mission-light-v06.png) · [Recovery inspector](img/mission-recovery-v06.png) · [Worker claims](img/mission-workers-v06.png).
 
 ### Project scope
 
 Register a project from its Git root with `agent-hq p add .` or use `bin/agent-hq p add /absolute/path/to/project` from an Agent HQ checkout. Projects are identified by their registered path and slug. Opening a project's details shows related work and its task board; the browser is not a picker for browsing arbitrary host folders. In the CLI, use `-p SLUG` to select the intended registered project.
 
-![Projects](img/dashboard-projects.png)
+![Projects](img/dashboard-projects-v06.png)
 
-![Task board](img/dashboard-tasks.png)
+![Task board](img/dashboard-tasks-v06.png)
 
-[Client pipeline](img/dashboard-clients.png) · [Recorded agent sessions](img/dashboard-agents.png) · [Journal](img/dashboard-journal.png)
+[Client pipeline](img/dashboard-clients-v06.png) · [Recorded agent sessions](img/dashboard-agents-v06.png) · [Journal](img/dashboard-journal-v06.png)
 
 ## Tools
 
@@ -61,23 +61,23 @@ Register a project from its Git root with `agent-hq p add .` or use `bin/agent-h
 | Security Gate | Recorded actual scanner observations against synthetic pinned commits, including evidence of findings and incomplete status |
 | Visual Proof | Recorded synthetic Chromium/WebKit before/after browser measurements and pixel comparison evidence |
 
-[Capabilities](img/dashboard-capabilities.png) · [Skills](img/dashboard-skills.png) · [Access](img/dashboard-access.png) · [Crash Lab](img/dashboard-crash-lab.png)
+[Capabilities](img/dashboard-capabilities-v06.png) · [Skills](img/dashboard-skills-v06.png) · [Access](img/dashboard-access-v06.png) · [Crash Lab](img/dashboard-crash-lab-v06.png)
 
-![Capabilities map and integration surfaces](img/dashboard-capabilities.png)
+![Capabilities map and integration surfaces](img/dashboard-capabilities-v06.png)
 
-![Bundled skills reader](img/dashboard-skills.png)
+![Bundled skills reader](img/dashboard-skills-v06.png)
 
 ### Access and execution
 
 Neither a CLI executable nor an installer receipt proves sign-in, authorization, a subscription, active MCP connection or model quota. Codex may be installed separately as a desktop app even when the binary is absent from the dashboard server's PATH. Agent HQ does not provide Google or GitHub account connectors or a credential manager. Use `bin/agent-hq doctor`, review your own Codex setup, and authorize only the local integration you trust.
 
-![Access diagnostics](img/dashboard-access.png)
+![Access diagnostics](img/dashboard-access-v06.png)
 
 ### Crash Lab
 
 The dashboard only displays the checked-in historical MarkupSafe/Jinja example. Selecting a result cell inspects its measured evidence; it does not select a project for live execution, launch a test, or provide arbitrary filesystem access. The report's packaged bytes are verified against an expected digest before the local catalog exposes them. For your own compatibility case, prepare a manifest and run the [explicit CLI command](crash-lab.md#describe-your-own-compatibility-case) in a trusted local environment.
 
-![Recorded historical release rehearsal](img/dashboard-crash-lab.png)
+![Recorded historical release rehearsal](img/dashboard-crash-lab-v06.png)
 
 The historical report records three passing combinations and one mismatch for a single declared rendering case. [Full report](examples/jinja-markupsafe/report.json) · [Pinned source provenance](examples/jinja-markupsafe/provenance.json) · [Reproduction guide](crash-lab.md#reproduce-a-historical-release-regression).
 
@@ -85,9 +85,9 @@ The historical report records three passing combinations and one mismatch for a 
 
 The optional toolchain views display recorded synthetic observations, not a fresh scan or browser run. The Security Gate view lets you inspect the scoped statuses/findings from Gitleaks, Semgrep and OSV-Scanner and the checks' pinned revisions. Visual Proof presents measured browser behavior and screenshot evidence. Access also lists locally detected optional executables and reviewed MCP readiness evidence; it does not infer a live MCP connection or model permission.
 
-![Recorded Security Gate results](img/dashboard-security-gate.png)
+![Recorded Security Gate results](img/dashboard-security-gate-v06.png)
 
-![Recorded Visual Proof results](img/dashboard-visual-proof.png)
+![Recorded Visual Proof results](img/dashboard-visual-proof-v06.png)
 
 The browser may copy commands for review but never executes them. Run the separate [Security Gate CLI](security-gate.md), [Visual Proof CLI](visual-proof.md) and, if desired, the [manual browser MCP smoke](toolchain-mcp.md) in a trusted, isolated environment. The optional packages are not installed or configured by the dashboard.
 

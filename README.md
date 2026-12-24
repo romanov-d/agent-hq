@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/banner.png" alt="Agent HQ" width="100%"></p>
+<p align="center"><img src="docs/brand/agent-hq-ascii-cover.png" alt="Agent HQ" width="100%"></p>
 
 # Agent HQ
 
@@ -10,7 +10,7 @@ It runs on your machine and in your Git repositories. The local dashboard, proje
 
 [Quickstart](#try-it-without-an-account) · [Agent support](#agent-support) · [Connect an agent](#connect-your-own-codex-cli) · [Run a mission](#run-a-mission) · [Crash Lab](#rehearse-a-breaking-release) · [Security & visual checks](#check-security-and-ui-with-real-tools) · [Dashboard gallery](docs/dashboard.md) · [Architecture](docs/architecture.md)
 
-![Agent HQ overview: a local view of missions, project activity and recorded work](docs/img/dashboard-overview.png)
+![Agent HQ overview: a local view of missions, project activity and recorded work](docs/img/dashboard-overview-v06.png)
 
 *Actual dashboard with fictional projects, example task records and synthetic mission state. The UI is not a model benchmark, live process monitor, or hosted account manager.*
 
@@ -222,7 +222,7 @@ AGENTHQ_DB="$DEMO_DIR/missions.db" bin/agent-hq ui
 
 The first synthetic worker is interrupted, the second fails a real unittest, and the third verifies on a different commit. The same demo separately checks a race between six workers claiming one task. The measured outcome is a coordination check, not an AI model performance result.
 
-[Mission dashboard](docs/img/mission-dark.png) · [Light view](docs/img/mission-light.png) · [Recovery inspector](docs/img/mission-recovery.png) · [Worker claims](docs/img/mission-workers.png)
+[Mission dashboard](docs/img/mission-dark-v06.png) · [Light view](docs/img/mission-light-v06.png) · [Recovery inspector](docs/img/mission-recovery-v06.png) · [Worker claims](docs/img/mission-workers-v06.png)
 
 ## Rehearse a breaking release
 
@@ -244,9 +244,9 @@ A producer passes its own smoke tests, but its latest response shape is incompat
 
 The synthetic demo actually executes all declared combinations, including an unaffected reporting consumer as a control. All three producer smoke tests pass. Across the two consumers, it measures **10 passing and 2 incompatible combinations**, no execution errors. The candidate breaks the old checkout; the compatible revision restores both versions. Both variants are handwritten, not AI-generated fixes.
 
-![Crash Lab compatibility matrix from the synthetic release demo](docs/img/crash-lab.png)
+![Crash Lab compatibility matrix from the synthetic release demo](docs/img/crash-lab-v06.png)
 
-[Inspect the actual counterexample and both passing remedies](docs/img/crash-lab-remedies.png).
+[Inspect the actual counterexample and both passing remedies](docs/img/crash-lab-remedies-v06.png).
 
 Keep the demo outputs for independent review:
 
@@ -266,7 +266,7 @@ CLI exit codes: `0` all declared checks pass, `1` measured mismatch, `2` executi
 
 **Historical case, not a simulation:** the optional rehearsal of the MarkupSafe `soft_unicode` import failure against Jinja uses pinned genuine upstream source with additive local test probes. It measured three passing combinations and one expected mismatch for a single benign rendering case; both producer smoke checks passed. This is not a security or full-release evaluation.
 
-[Reproduction guide](docs/crash-lab.md#reproduce-a-historical-release-regression) · [Historical matrix](docs/img/crash-lab-history.png) · [Recorded JSON report](docs/examples/jinja-markupsafe/report.json) · [Source provenance](docs/examples/jinja-markupsafe/provenance.json)
+[Reproduction guide](docs/crash-lab.md#reproduce-a-historical-release-regression) · [Historical matrix](docs/img/crash-lab-history-v06.png) · [Recorded JSON report](docs/examples/jinja-markupsafe/report.json) · [Source provenance](docs/examples/jinja-markupsafe/provenance.json)
 
 ## Check security and UI with real tools
 
