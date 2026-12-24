@@ -17,7 +17,7 @@ These are release gates, not a claim that every OS, editor or model has already 
 
 ## Commands
 
-- `python3 -m unittest discover -s tests -v` runs the offline regression suite.
+- `python3 -m unittest discover -s tests -v` runs the offline regression suite. Install Node 24 to include Node proof checks (the CI matrix does so); without Node those cases are skipped.
 - `python3 demo/mission_demo.py` runs the synthetic mission and emits JSON from observed state, Git revisions and subprocess test results. It requires no API key or Codex account.
 - Run a separately authorized **real** Codex smoke against a disposable repository to test your installed version and model permissions. Successful offline checks do not prove this works in your environment.
 

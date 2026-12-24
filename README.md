@@ -124,7 +124,7 @@ bin/agent-hq log --help
 | AGENTHQ_AUTO_REGISTER | 1 | Set 0 to disable automatic registration |
 | AGENTHQ_PROJECT_DIR | unset | Optional explicit default MCP project |
 
-Codex session metrics are local counts, not billing estimates. Existing stores are migrated additively. The dashboard does not read chat transcripts; historical provider records remain separate from mission evidence.
+Codex session metrics are local counts, not billing estimates. Existing stores are migrated additively. The dashboard does not read chat transcripts; historical provider records remain separate from mission evidence. Projects with mission history cannot be forgotten or rebound to another directory; archive the project or register a separate one instead.
 
 ## Privacy and safety
 
