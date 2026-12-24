@@ -1,6 +1,9 @@
 """Git/SQLite proof integration, using only new local synthetic repositories."""
 import json
 import os
+import shutil
+import threading
+import time
 import subprocess
 import tempfile
 import unittest
@@ -39,7 +42,7 @@ class Proof(unittest.TestCase):
                                        stderr=subprocess.DEVNULL).decode().strip()
 
     def prepare(self, checks=(PYUNIT,), test="self.assertEqual(4, 2+2)", *, timeout=4,
-                wrong_sha=False, path_for_db=None, whitespace=False):
+                wrong_sha=False, path_for_db=None, whitespace=False, files=None, symlinks=None, executable=()):
         task = mission.add_task(self.conn, self.mid, "sample", checks=[
             {"argv": a, "timeout": timeout} for a in checks])
         job = mission.claim_next(self.conn, self.mid, "fixture")
@@ -52,6 +55,16 @@ class Proof(unittest.TestCase):
         (self.tree / "tests" / "test_sample.py").write_text(
             "import os, time, unittest\nfrom pathlib import Path\nclass Sample(unittest.TestCase):\n"
             "    def test_check(self):\n" + "\n".join("        " + l for l in test.splitlines()) + "\n")
+        for name, content in (files or {}).items():
+            path = self.tree / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content)
+            if name in executable:
+                path.chmod(0o755)
+        for name, target in (symlinks or {}).items():
+            path = self.tree / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.symlink_to(target)
         if whitespace:
             (self.tree / "README.md").write_text("fixture  \n")
         self.git(self.tree, "add", ".")
@@ -184,3 +197,128 @@ class Proof(unittest.TestCase):
         self.prepare()
         self.git(self.tree, "update-index", "--assume-unchanged", "README.md")
         self.blocked()
+
+    def test_cancelled_verification_keeps_pending_review(self):
+        self.prepare(test="time.sleep(10)")
+        stop = threading.Event()
+        timer = threading.Timer(.3, stop.set)
+        timer.start()
+        start = time.monotonic()
+        try:
+            with self.assertRaisesRegex(proof.ProofError, "cancelled"):
+                proof.verify_task(self.conn, self.tid, allow_execute=True, cancel_event=stop)
+        finally:
+            timer.cancel()
+            timer.join()
+        self.assertLess(time.monotonic() - start, 3)
+        self.assertEqual(self.evidence(), [])
+        self.assertEqual(mission.get_task(self.conn, self.tid)["status"], "review")
+
+    def test_supervisor_deadline_and_expected_attempt_guard(self):
+        self.prepare(test="time.sleep(10)")
+        with self.assertRaisesRegex(proof.ProofError, "attempt changed"):
+            proof.verify_task(self.conn, self.tid, allow_execute=True, expected_attempt_id=self.aid+1)
+        with self.assertRaisesRegex(proof.ProofError, "deadline elapsed"):
+            proof.verify_task(self.conn, self.tid, allow_execute=True, deadline=time.monotonic()+.3,
+                              expected_attempt_id=self.aid)
+        self.assertEqual(self.evidence(), [])
+        self.assertEqual(mission.get_task(self.conn, self.tid)["status"], "review")
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_node_real_test_and_exact_tracked_paths(self):
+        checks = ["node", "--test", "./tests/fixture.test.cjs"]
+        self.prepare((checks,), files={
+            "tests/fixture.test.cjs":
+                "const test = require('node:test'); const assert = require('node:assert/strict');"
+                "test('addition', () => { console.log('FICTITIOUS-NODE-MARKER');"
+                "assert.equal(process.env.NODE_OPTIONS, undefined); assert.equal(2+2, 4); });",
+            "tests/other.test.js": "throw new Error('not selected')"})
+        with patch.dict(os.environ, {"NODE_OPTIONS": "--trace-warnings"}):
+            self.assertEqual(self.verify()["status"], "verified")
+        item, = self.evidence()[0]["results"]
+        self.assertEqual(item["argv"], checks)
+        self.assertNotIn("FICTITIOUS-NODE-MARKER", json.dumps(self.evidence()))
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_node_discovery_and_file_wrapper_mixed_with_actual_test(self):
+        self.prepare((["node", "--test"],), files={
+            "tests/empty.test.cjs": "module.exports = {};",
+            "tests/actual.test.mjs": "import { test } from 'node:test'; test('actual', () => {});"})
+        self.assertEqual(self.verify()["status"], "verified")
+        self.assertEqual(self.evidence()[0]["results"][0]["exit_code"], 0)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_node_failure(self):
+        checks = ["node", "--test", "tests/broken.test.js"]
+        self.prepare((checks,), files={"tests/broken.test.js":
+            "require('node:test')('broken', () => { throw new Error('fixture'); });"})
+        self.assertEqual(self.verify()["status"], "failed")
+        self.assertNotEqual(self.evidence()[0]["results"][0]["exit_code"], 0)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_node_skip_only_and_empty_wrapper_not_success(self):
+        self.prepare((["node", "--test"],), files={
+            "tests/empty.test.js": "console.log('no tests here');",
+            "tests/skip.test.js": "require('node:test')('not ready', {skip:true}, () => {});"})
+        self.assertEqual(self.verify()["status"], "failed")
+        self.assertIsNone(self.evidence()[0]["results"][0]["exit_code"])
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_node_early_exit_not_success(self):
+        self.prepare((["node", "--test"],), files={
+            "tests/early.test.js": "require('node:test')('not complete', () => {process.exit(0)});"})
+        self.assertEqual(self.verify()["status"], "failed")
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_node_without_tracked_tests_fails_precondition(self):
+        self.prepare((["node", "--test"],))
+        self.blocked()
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_node_timeout(self):
+        self.prepare((["node", "--test"],), timeout=.4, files={"tests/slow.test.js":
+            "require('node:test')('slow', async()=> await new Promise(r=>setTimeout(r, 10000)));"})
+        self.assertEqual(self.verify()["status"], "failed")
+        self.assertTrue(self.evidence()[0]["results"][0]["timed_out"])
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_node_output_limit(self):
+        self.prepare((["node", "--test"],), files={"tests/noisy.test.js":
+            "require('node:test')('noisy', ()=>console.log('x'.repeat(500000)));"})
+        self.assertEqual(self.verify()["status"], "failed")
+        self.assertTrue(self.evidence()[0]["results"][0]["output_truncated"])
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_node_dirty_postcondition(self):
+        self.prepare((["node", "--test"],), files={"tests/writer.test.js":
+            "require('node:test')('writer', ()=>require('node:fs').writeFileSync('new.scratch','x'));"})
+        self.blocked()
+
+    def test_node_rejects_flags_and_outside_path_before_execution(self):
+        for selection in ("--help", "../elsewhere.js", "/tmp/file.js", "unknown.js"):
+            with self.subTest(selection=selection):
+                self.prepare((["node", "--test", selection],))
+                self.blocked()
+
+    def test_node_rejects_tracked_symlink(self):
+        self.prepare((["node", "--test"],), symlinks={"tests/linked.test.js": self.repo / "README.md"})
+        self.blocked()
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_node_binary_cannot_come_from_checkpoint_path(self):
+        self.prepare((["node", "--test"],), files={
+            "tests/native.test.js": "require('node:test')('ok',()=>{});",
+            "bin/node": "fixture binary (not executable code)"}, executable=("bin/node",))
+        with patch.dict(os.environ, {"PATH": str(self.tree / "bin") + ":" + os.environ["PATH"]}):
+            self.blocked()
+
+    def test_pinned_base_must_be_ancestor_of_checkpoint(self):
+        self.prepare()
+        self.git(self.repo, "commit", "--allow-empty", "-qm", "advanced base")
+        mission.pin_base(self.conn, self.mid, self.git(self.repo, "rev-parse", "HEAD"))
+        self.blocked()
+
+    def test_pinned_base_ancestor_valid(self):
+        mission.pin_base(self.conn, self.mid, self.git(self.repo, "rev-parse", "HEAD"))
+        self.prepare()
+        self.assertEqual(self.verify()["status"], "verified")

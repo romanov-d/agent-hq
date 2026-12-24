@@ -1,7 +1,7 @@
 """Local, opt-in acceptance checks for a mission checkpoint.
 
 Only run checks from a repository whose code you trust. Git worktrees and the
-small environment below are not OS sandboxes: Python tests run as the operator.
+small environment below are not OS sandboxes: Python and Node tests run as the operator.
 Proof attests to these checks, not to the quality or completeness of a test suite.
 No captured console text is persisted or returned.
 """
@@ -52,8 +52,32 @@ def _env(home):
             "GIT_OPTIONAL_LOCKS": "0", "GIT_ALLOW_PROTOCOL": ""}
 
 
-def _run(argv, cwd, env, timeout, limit, retain=False, completion=None):
+class _Budget:
+    def __init__(self, cancel_event=None, deadline=None):
+        if deadline is not None and (type(deadline) not in (int, float) or not math.isfinite(deadline)):
+            raise ProofError("deadline must be a finite monotonic time")
+        self.cancel_event = cancel_event
+        self.deadline = deadline
+
+    def check(self):
+        if self.cancel_event is not None and self.cancel_event.is_set():
+            raise ProofError("proof cancelled; review remains open")
+        if self.deadline is not None and time.monotonic() >= self.deadline:
+            raise ProofError("proof deadline elapsed; review remains open")
+
+    def interval(self, left):
+        self.check()
+        if self.cancel_event is not None:
+            left = min(left, .1)
+        if self.deadline is not None:
+            left = min(left, max(0, self.deadline - time.monotonic()))
+        return left
+
+
+def _run(argv, cwd, env, timeout, limit, retain=False, completion=None, budget=None):
     """Drain a pipe incrementally. Never buffer external output beyond limit."""
+    budget = budget or _Budget()
+    budget.check()
     start = time.monotonic()
     size = 0
     digest = hashlib.sha256()
@@ -70,19 +94,20 @@ def _run(argv, cwd, env, timeout, limit, retain=False, completion=None):
         with selectors.DefaultSelector() as selector:
             selector.register(proc.stdout, selectors.EVENT_READ)
             while selector.get_map() or proc.poll() is None:
+                budget.check()
                 left = start + timeout - time.monotonic()
                 if left <= 0:
                     timed_out = True
                     break
+                wait = budget.interval(left)
                 if not selector.get_map():
                     try:
-                        proc.wait(timeout=left)
+                        proc.wait(timeout=wait)
                     except subprocess.TimeoutExpired:
-                        timed_out = True
+                        continue
                     break
-                if not selector.select(left):
-                    timed_out = True
-                    break
+                if not selector.select(wait):
+                    continue
                 block = os.read(proc.stdout.fileno(), min(65536, limit - size + 1))
                 if not block:
                     selector.unregister(proc.stdout)
@@ -103,6 +128,7 @@ def _run(argv, cwd, env, timeout, limit, retain=False, completion=None):
             pass
         proc.stdout.close()
         proc.wait()
+    budget.check()
     exit_code = proc.returncode
     if completion is not None and exit_code == 0:
         completion.seek(0)
@@ -124,8 +150,8 @@ def _git_argv(*args):
             "core.untrackedCache=false", "-c", "core.hooksPath=" + os.devnull, *args]
 
 
-def _git(path, env, *args):
-    result, output = _run(_git_argv(*args), path, env, 10, _GIT_LIMIT, retain=True)
+def _git(path, env, *args, budget=None):
+    result, output = _run(_git_argv(*args), path, env, 10, _GIT_LIMIT, retain=True, budget=budget)
     if not result["passed"]:
         raise ProofError("could not validate Git worktree metadata")
     return output
@@ -144,39 +170,137 @@ def _directory(value):
     return path
 
 
-def _layout(repo, tree, name, sha, env):
+def _layout(repo, tree, name, sha, env, budget=None, base=""):
+    def git(path, *args):
+        return _git(path, env, *args, budget=budget)
+
     if (tree.name != name or tree == repo or repo in tree.parents or tree in repo.parents
             or not (tree / ".git").is_file() or (tree / ".git").is_symlink()):
         raise ProofError("not the isolated worktree for this attempt")
-    if _git(repo, env, "rev-parse", "--show-toplevel") != os.fsencode(repo) + b"\n":
+    if git(repo, "rev-parse", "--show-toplevel") != os.fsencode(repo) + b"\n":
         raise ProofError("registered project is not a repository root")
-    records = _git(repo, env, "worktree", "list", "--porcelain", "-z").split(b"\0\0")
+    records = git(repo, "worktree", "list", "--porcelain", "-z").split(b"\0\0")
     label = b"refs/heads/agent-hq/" + name.encode("ascii")
     matches = [r.split(b"\0") for r in records
                if r.split(b"\0", 1)[0] == b"worktree " + os.fsencode(tree)]
     if (len(matches) != 1 or b"HEAD " + sha.encode("ascii") not in matches[0]
             or b"branch " + label not in matches[0]):
         raise ProofError("worktree, branch or checkpoint is not registered for this attempt")
-    if (_git(tree, env, "rev-parse", "--show-toplevel") != os.fsencode(tree) + b"\n"
-            or _git(tree, env, "rev-parse", "--verify", "HEAD^{commit}") != sha.encode() + b"\n"
-            or _git(tree, env, "symbolic-ref", "HEAD") != label + b"\n"):
+    if (git(tree, "rev-parse", "--show-toplevel") != os.fsencode(tree) + b"\n"
+            or git(tree, "rev-parse", "--verify", "HEAD^{commit}") != sha.encode() + b"\n"
+            or git(tree, "symbolic-ref", "HEAD") != label + b"\n"):
         raise ProofError("checkpoint HEAD or branch changed")
     def common(p):
-        return (p / os.fsdecode(_git(p, env, "rev-parse", "--git-common-dir")[:-1])).resolve()
+        return (p / os.fsdecode(git(p, "rev-parse", "--git-common-dir")[:-1])).resolve()
 
     if common(repo) != common(tree):
         raise ProofError("checkpoint belongs to another repository")
+    if base:
+        git(tree, "merge-base", "--is-ancestor", base, sha)
     # Include ignored and untracked inputs; they could change discovery/imports
     # without changing HEAD. Do not silently hide submodule changes.
-    if _git(tree, env, "status", "--porcelain=v1", "-z", "--ignored",
+    if git(tree, "status", "--porcelain=v1", "-z", "--ignored",
             "--untracked-files=all", "--ignore-submodules=none"):
         raise ProofError("checkpoint worktree is dirty (including ignored files)")
-    tracked = _git(tree, env, "ls-files", "-v", "-z").split(b"\0")
+    tracked = git(tree, "ls-files", "-v", "-z").split(b"\0")
     if any(entry and entry[:1] != b"H" for entry in tracked):
         raise ProofError("checkpoint contains hidden or non-normal index entries")
 
 
-def _checks(checks, tree, sha):
+def _inside(path, parent):
+    return path == parent or parent in path.parents
+
+
+def _node_executable(repo, tree):
+    """Use the operator's PATH, not the test worktree or command arguments."""
+    for raw in os.environ.get("PATH", os.defpath).split(os.pathsep):
+        path = Path(raw)
+        if not path.is_absolute():
+            continue
+        candidate = path / "node"
+        if not candidate.is_file() or not os.access(candidate, os.X_OK):
+            continue
+        try:
+            absolute = candidate.resolve(strict=True)
+            location = path.resolve(strict=True)
+        except (OSError, RuntimeError):
+            raise ProofError("cannot resolve node from operator PATH") from None
+        for directory in (repo, tree):
+            if _inside(absolute, directory) or _inside(location, directory):
+                raise ProofError("node executable must be outside the project and checkpoint")
+        return str(absolute)
+    raise ProofError("node is missing from the operator's absolute PATH entries")
+
+
+def _node_paths(tree, env, requested, budget=None):
+    tracked = {}
+    listing = _git(tree, env, "ls-files", "--stage", "-z", budget=budget)
+    for record in listing.split(b"\0"):
+        if not record:
+            continue
+        metadata, filename = record.split(b"\t", 1)
+        mode, _, stage = metadata.split()
+        if stage == b"0":
+            tracked[os.fsdecode(filename)] = mode
+    # In the absence of explicit paths, discover a conservative subset of
+    # Node's built-in JS conventions. Pass exact paths (never a glob).
+    def conventional(name):
+        p = Path(name)
+        return (p.suffix in (".js", ".cjs", ".mjs")
+                and (p.stem == "test" or p.stem.startswith("test-")
+                     or p.stem.endswith((".test", "-test", "_test"))
+                     or "test" in p.parts[:-1]))
+    paths = [name[2:] if name.startswith("./") else name for name in requested]
+    if not paths:
+        paths = sorted(name for name in tracked if conventional(name))
+    if not paths or len(paths) > 256 or len(paths) != len(set(paths)):
+        raise ProofError("node checks require 1–256 unique tracked test paths")
+    safe = r"[A-Za-z0-9_][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.-]*)*"
+    for name in paths:
+        path = tree / name
+        if (len(name) > 512 or not re.fullmatch(safe, name)
+                or path.suffix not in (".js", ".cjs", ".mjs")
+                or tracked.get(name) not in (b"100644", b"100755")
+                or not path.is_file() or path.resolve(strict=True) != path):
+            raise ProofError("node test paths must be canonical, tracked JS files inside the checkpoint")
+    return paths
+
+
+def _node_completed(output, tree, paths):
+    """Recognize the native TAP completion summary, excluding file wrappers.
+
+    Node can report a file that has no test() calls (or exits early) as one
+    successful wrapper. A wrapper alone is not evidence that a test passed.
+    A test deliberately named exactly like a file may be conservatively
+    rejected. TAP is not an authenticity protocol against hostile test code.
+    """
+    lines = output.decode("utf-8", "replace").splitlines()
+    if not lines or lines[0] != "TAP version 13":
+        return False
+    # Require the final native summary, not arbitrary occurrence of counts.
+    summary = re.search(
+        r"(?m)^1\.\.(\d+)\n# tests (\d+)\n(?:# suites \d+\n)?"
+        r"# pass (\d+)\n# fail (\d+)\n# cancelled (\d+)\n"
+        r"# skipped (\d+)\n# todo (\d+)\n# duration_ms [0-9.]+\n?\Z",
+        "\n".join(lines))
+    if not summary:
+        return False
+    plan, count, passed, fail, cancelled, skipped, todo = map(int, summary.groups())
+    if not plan or not count or fail or cancelled or count != passed + skipped + todo:
+        return False
+    file_labels = set(paths)
+    file_labels.update("./" + path for path in paths)
+    file_labels.update(str(tree / path) for path in paths)
+    # Only root-level file wrappers are counted; nested tests are real cases.
+    wrappers = 0
+    for line in lines:
+        match = re.fullmatch(r"ok \d+ - (.+)", line)
+        if match and match.group(1) in file_labels:
+            wrappers += 1
+    return passed > wrappers
+
+
+def _checks(checks, repo, tree, sha, env, budget=None):
     if not isinstance(checks, (list, tuple)) or not 1 <= len(checks) <= _MAX_CHECKS:
         raise ProofError("declare between 1 and 16 acceptance checks")
     plan = []
@@ -223,8 +347,11 @@ def _checks(checks, tree, sha):
             elif not all(s == "-v" or re.fullmatch(r"tests?(?:\.[A-Za-z_]\w*)+", s) for s in tail) or all(s == "-v" for s in tail):
                 raise ProofError("unsupported unittest target")
             actual = tail  # executed by the fixed unittest driver below
+        elif args[:2] == ["node", "--test"]:
+            actual = _node_paths(tree, env, args[2:], budget=budget)
+            actual = [_node_executable(repo, tree), "--test", "--test-reporter=tap", *actual]
         else:
-            raise ProofError("check not allow-listed; use unittest or git diff --check")
+            raise ProofError("check not allow-listed; use unittest, node --test or git diff --check")
         plan.append((args, timeout, actual))
     return plan
 
@@ -234,23 +361,31 @@ def _store():
     return mission
 
 
-def verify_task(conn, task_id, *, allow_execute=False):
+def verify_task(conn, task_id, *, allow_execute=False, cancel_event=None,
+                deadline=None, expected_attempt_id=None):
     """Verify a reviewed, current attempt. Preconditions never create evidence."""
     if allow_execute is not True:
         raise ProofError("local operator must explicitly authorize test execution")
     if os.name != "posix":
         raise ProofError("process-group verification requires macOS or Linux")
+    budget = _Budget(cancel_event, deadline)
+    budget.check()
     store = _store()
     task = store.get_task(conn, task_id)
     aid = task.get("current_attempt_id")
     if task["status"] != "review" or not aid:
         raise ProofError("only a current review attempt may be verified")
+    if expected_attempt_id is not None and aid != expected_attempt_id:
+        raise ProofError("review attempt changed since it was selected")
     attempt = store.get_attempt(conn, aid)
     if attempt["task_id"] != task["id"] or attempt["status"] != "review" or attempt["id"] != aid:
         raise ProofError("attempt does not belong to the reviewed task")
     sha = attempt.get("checkpoint_sha") or ""
     if not re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", sha):
         raise ProofError("a full checkpoint SHA is required")
+    base = store.get_mission(conn, task["mission_id"]).get("base_sha") or ""
+    if base and not re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", base):
+        raise ProofError("invalid pinned mission base")
     name = "m%d-t%d-a%d" % (task["mission_id"], task["id"], aid)
     project = core.resolve_project(conn, task["project_id"])
     if not project or project["id"] != task["project_id"]:
@@ -260,23 +395,33 @@ def verify_task(conn, task_id, *, allow_execute=False):
     results = []
     with tempfile.TemporaryDirectory(prefix="agent-hq-proof-") as home:
         env = _env(home)
-        _layout(repo, tree, name, sha, env)
-        plan = _checks(checks, tree, sha)
+        _layout(repo, tree, name, sha, env, budget=budget, base=base)
+        plan = _checks(checks, repo, tree, sha, env, budget=budget)
         for argv, timeout, actual in plan:
             # Do not silently follow a changed symlink/parent between checks.
             _directory(str(tree))
-            _layout(repo, tree, name, sha, env)
+            _layout(repo, tree, name, sha, env, budget=budget, base=base)
             if argv[0] in ("python", "python3"):
                 with tempfile.TemporaryFile(dir=home) as channel:
                     driver = [sys.executable, "-I", "-B", "-c", _UNITTEST_DRIVER,
                               str(channel.fileno()), *actual]
-                    result, _ = _run(driver, tree, env, timeout, _OUTPUT_LIMIT, completion=channel)
+                    result, _ = _run(driver, tree, env, timeout, _OUTPUT_LIMIT, completion=channel, budget=budget)
+            elif argv[0] == "node":
+                result, output = _run(actual, tree, env, timeout, _OUTPUT_LIMIT, retain=True, budget=budget)
+                if result["passed"] and not _node_completed(output, tree, actual[3:]):
+                    # A zero exit without positive actual tests is incomplete.
+                    result["exit_code"] = None
+                    result["passed"] = False
+                del output
             else:
-                result, _ = _run(actual, tree, env, timeout, _OUTPUT_LIMIT)
+                result, _ = _run(actual, tree, env, timeout, _OUTPUT_LIMIT, budget=budget)
             _directory(str(tree))
-            _layout(repo, tree, name, sha, env)
+            _layout(repo, tree, name, sha, env, budget=budget, base=base)
             results.append(dict(result, argv=argv))
             if not result["passed"]:
                 break
+    budget.check()
+    if (store.get_mission(conn, task["mission_id"]).get("base_sha") or "") != base:
+        raise ProofError("mission base changed during proof")
     return store.record_verification(conn, task["id"], aid, sha,
                                      all(r["passed"] for r in results), results)
