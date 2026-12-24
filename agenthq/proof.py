@@ -115,6 +115,8 @@ def _run(argv, cwd, env, timeout, limit, retain=False, completion=None, budget=N
                                 pass_fds=(completion.fileno(),) if completion else ())
     except OSError:
         raise ProofError("proof process could not start") from None
+    cleanup_uncertain = False
+    drained = False
     try:
         with selectors.DefaultSelector() as selector:
             selector.register(proc.stdout, selectors.EVENT_READ)
@@ -135,6 +137,7 @@ def _run(argv, cwd, env, timeout, limit, retain=False, completion=None, budget=N
                     continue
                 block = os.read(proc.stdout.fileno(), min(65536, limit - size + 1))
                 if not block:
+                    drained = True
                     selector.unregister(proc.stdout)
                     continue
                 size += len(block)
@@ -145,15 +148,30 @@ def _run(argv, cwd, env, timeout, limit, retain=False, completion=None, budget=N
                 if retain:
                     data.extend(block)
     finally:
-        # Clean up only the group created above, including child processes that
-        # kept the output pipe open after their parent exited.
+        # Clean up only the group created above. On macOS an actual group
+        # signal may return EPERM just as the child exits. Always close the
+        # pipe and reap our direct child; preserve an active cancellation
+        # exception rather than replacing it with a cleanup exception.
+        leader_done = proc.poll() is not None
         try:
             os.killpg(proc.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        proc.stdout.close()
-        proc.wait()
+        except (ProcessLookupError, PermissionError):
+            if not (leader_done and drained):
+                cleanup_uncertain = True
+                if proc.poll() is None:
+                    try:
+                        proc.kill()
+                    except OSError:
+                        pass
+        finally:
+            proc.stdout.close()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                cleanup_uncertain = True
     budget.check()
+    if cleanup_uncertain:
+        raise ProofError("proof process-group cleanup could not be confirmed; review remains open")
     exit_code = proc.returncode
     if completion is not None and exit_code == 0:
         completion.seek(0)

@@ -200,6 +200,27 @@ class Proof(unittest.TestCase):
         self.git(self.tree, "update-index", "--assume-unchanged", "README.md")
         self.blocked()
 
+    def test_denied_signal_to_drained_exited_process_does_not_fail(self):
+        with patch.object(proof.os, "killpg", side_effect=PermissionError(1, "denied")):
+            result, output = proof._run([sys.executable, "-c", "print('ok')"],
+                                        self.repo, proof._env(str(self.root)), 5, 1024, retain=True)
+        self.assertTrue(result["passed"])
+        self.assertEqual(output, b"ok\n")
+
+    def test_cancelled_active_process_with_denied_group_signal_keeps_original_error(self):
+        stop = threading.Event()
+        timer = threading.Timer(.3, stop.set)
+        timer.start()
+        try:
+            with patch.object(proof.os, "killpg", side_effect=PermissionError(1, "denied")):
+                with self.assertRaisesRegex(proof.ProofError, "cancelled"):
+                    proof._run([sys.executable, "-c", "import time; time.sleep(20)"],
+                               self.repo, proof._env(str(self.root)), 5, 1024,
+                               budget=proof._Budget(cancel_event=stop))
+        finally:
+            timer.cancel()
+            timer.join()
+
     def test_cancelled_verification_keeps_pending_review(self):
         self.prepare(test="time.sleep(10)")
         stop = threading.Event()
