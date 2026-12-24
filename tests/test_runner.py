@@ -339,3 +339,21 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual((result["id"], result["status"]), (child, "blocked"))
         self.assertIn("worktree or checkpoint invalid", result["runner_message"])
         self.assertEqual(self.git("rev-parse", "HEAD"), self.initial)
+
+    def test_pins_mission_base_when_primary_head_changes(self):
+        self._complete_initial_task()
+        first = self.attempts()[0]
+        self.assertEqual(self.git("-C", first["worktree"], "rev-parse", "HEAD^"), self.initial)
+        # A separate primary commit made by the operator must not change the
+        # next task's base in this mission.
+        (self.repo / "later-primary").write_text("different base")
+        self.git("add", "later-primary")
+        self.git("commit", "-m", "Unrelated primary change")
+        changed = self.git("rev-parse", "HEAD")
+        tid = self._add_checked_parent("assert True")
+        self.write_fake("assert not Path('later-primary').exists()\nPath('new-task').touch()")
+        self.assertEqual(self.invoke()["id"], tid)
+        second = self.attempts()[-1]
+        self.assertEqual(self.git("-C", second["worktree"], "rev-parse", "HEAD^"), self.initial)
+        self.assertEqual(self.git("rev-parse", "HEAD"), changed)
+        self.assertEqual(self.snapshot()["missions"][0]["base_sha"], self.initial)

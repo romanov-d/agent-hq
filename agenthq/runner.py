@@ -27,11 +27,21 @@ class LeaseLost(RunnerError):
     pass
 
 
+class RunCancelled(RunnerError):
+    pass
+
+
+def _check_cancel(cancel_event):
+    if cancel_event is not None and cancel_event.is_set():
+        raise RunCancelled("Attempt cancelled; explicit requeue required")
+
+
 def _git_env():
     # A caller's GIT_DIR, GIT_WORK_TREE or GIT_INDEX_FILE must not redirect
     # a commit/index write into the primary checkout.
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     env["GIT_TERMINAL_PROMPT"] = "0"
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
     return env
 
 
@@ -83,10 +93,10 @@ def _renew(conn, job, seconds):
         raise LeaseLost("Attempt lease lost; previous worktree preserved")
 
 
-def _base(conn, job, root, repo, mid):
+def _base(conn, job, root, repo, mid, pinned):
     previous = job.get("previous_checkpoint")
     if not previous:
-        return _head(repo)
+        return pinned
     aid = previous["attempt_id"]
     attempt = mission.get_attempt(conn, aid)
     name = _name(mid, job["id"], aid)
@@ -99,14 +109,17 @@ def _base(conn, job, root, repo, mid):
     # The immutable SHA is authoritative. Never adopt unfinished or divergent
     # changes from a process that outlived its lease; leave them for inspection.
     _git(old, "merge-base", "--is-ancestor", sha, "HEAD")
+    _git(old, "merge-base", "--is-ancestor", pinned, sha)
     return sha
 
 
 
-def _dependency_shas(conn, job, mid, root, repo):
+def _dependency_shas(conn, job, mid, root, repo, renew, cancel_event):
     """Read immutable verified commits, not the current HEAD of a parent's branch."""
     result = []
     for tid in sorted(job["depends_on"]):
+        _check_cancel(cancel_event)
+        renew()
         parent = mission.get_task(conn, tid)
         if (parent["mission_id"] != mid or parent["project_id"] != job["project_id"]
                 or parent["status"] != "verified" or not parent["current_attempt_id"]):
@@ -127,14 +140,15 @@ def _dependency_shas(conn, job, mid, root, repo):
     return result
 
 
-def _inherit_dependencies(conn, job, mid, repo, root, tree, name, renew, base):
+def _inherit_dependencies(conn, job, mid, repo, root, tree, name, renew, base, cancel_event):
     """Integrate only verified SHA(s), in stable task-ID order, in the new attempt.
 
     A retry may start from its own prior checkpoint (possibly already containing
     prerequisites). Git then sees those SHAs as ancestors and makes no changes.
     A conflict is left in the isolated tree; never rewrite or auto-resolve.
     """
-    for tid, sha in _dependency_shas(conn, job, mid, root, repo):
+    for tid, sha in _dependency_shas(conn, job, mid, root, repo, renew, cancel_event):
+        _check_cancel(cancel_event)
         renew()
         try:
             _git(tree, "merge", "--ff", "--no-edit", "--no-gpg-sign", sha, capture=False)
@@ -152,6 +166,7 @@ def _inherit_dependencies(conn, job, mid, repo, root, tree, name, renew, base):
         base = _head(tree)
         mission.checkpoint(conn, job["id"], job["lease_token"], base, str(tree),
                            summary="Verified prerequisite task %d inherited" % tid)
+        _check_cancel(cancel_event)
     return base
 
 def _secret_path(path):
@@ -215,7 +230,7 @@ def _stop_group(proc):
         proc.wait(timeout=5)
 
 
-def _invoke(exe, tree, prompt, renew, timeout, interval):
+def _invoke(exe, tree, prompt, renew, timeout, interval, cancel_event):
     # Keep prompts out of argv and transcripts out of HQ. No secrets from
     # worker output are ingested into local status, events or evidence.
     with tempfile.TemporaryFile() as instructions:
@@ -229,39 +244,42 @@ def _invoke(exe, tree, prompt, renew, timeout, interval):
                 "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy"}
         env = {k: v for k, v in os.environ.items() if k in keep or k.startswith("LC_")}
         env["GIT_TERMINAL_PROMPT"] = "0"
+        if cancel_event is not None and cancel_event.is_set():
+            return "interrupted", "Attempt cancelled; explicit requeue required"
         with _sigterm():
             proc = subprocess.Popen(
                 [exe, "exec", "--sandbox", "workspace-write", "--ephemeral", "-"],
                 cwd=str(tree), env=env, stdin=instructions, stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL, start_new_session=True)
             end = time.monotonic() + timeout
+            next_renew = time.monotonic() + interval
             try:
                 while True:
-                    left = end - time.monotonic()
+                    if cancel_event is not None and cancel_event.is_set():
+                        return "interrupted", "Attempt cancelled; explicit requeue required"
+                    now = time.monotonic()
+                    left = end - now
                     if left <= 0:
                         return "interrupted", "Attempt timed out; explicit requeue required"
+                    if now >= next_renew:
+                        renew()
+                        next_renew = time.monotonic() + interval
+                    wait = min(left, max(0.01, next_renew - now))
+                    if cancel_event is not None:
+                        wait = min(wait, 0.2)
                     try:
-                        rc = proc.wait(timeout=min(left, interval))
+                        rc = proc.wait(timeout=wait)
                         if rc == 0:
                             return "review", "Runner completed; independent verification required"
                         return "failed", "Codex exited with status %d" % rc
                     except subprocess.TimeoutExpired:
-                        renew()
+                        pass
             finally:
                 _stop_group(proc)
 
 
-def run_next(db_path, mission_id, owner, *, project_root, worktree_root,
-             allow_execute=False, timeout=1800, lease_seconds=60, codex_bin="codex"):
-    """Run at most one claim on an explicitly named local repository (POSIX).
-
-    Returns a task dict, or None if nothing was claimable. After interruption or
-    failure the operator must requeue. A fresh worktree next time starts from the
-    last persisted checkpoint; verified prerequisites are merged into that tree
-    automatically in task-ID order. No automatic retry, session replay, primary
-    merge or push. Independent tasks begin at the primary HEAD at claim time;
-    the mission does not pin a common base revision.
-    """
+def _prepare(db_path, mission_id, project_root, worktree_root, codex_bin,
+             allow_execute, timeout, lease_seconds):
     if allow_execute is not True:
         raise PermissionError("Explicit local execution authorization is required")
     if os.name != "posix":
@@ -287,6 +305,33 @@ def run_next(db_path, mission_id, owner, *, project_root, worktree_root,
         registered = conn.execute("SELECT path FROM projects WHERE id=?", (project,)).fetchone()
         if not registered or not registered[0] or Path(registered[0]).resolve() != repo:
             raise RunnerError("Mission is not registered to this repository")
+        pinned = _sha(mission.pin_base(conn, mission_id, _head(repo)))
+        if _git(repo, "rev-parse", "--verify", pinned + "^{commit}").decode("ascii") != pinned:
+            raise RunnerError("Mission base no longer exists in the registered repository")
+    return exe, repo, root, pinned
+
+
+def run_next(db_path, mission_id, owner, *, project_root, worktree_root,
+             allow_execute=False, timeout=1800, lease_seconds=60, codex_bin="codex",
+             cancel_event=None):
+    """Run at most one claim on an explicitly named local repository (POSIX).
+
+    Returns a task dict, or None if nothing was claimable. After interruption or
+    failure the operator must requeue. A new task starts at the mission's pinned
+    base; retries use their own last checkpoint. Verified prerequisites are merged
+    into that tree in task-ID order. No automatic retry, session replay, primary
+    merge or push. Optional cooperative cancellation stops the owned subprocess
+    and allows checkpoint cleanup before returning.
+    """
+    if allow_execute is not True:
+        raise PermissionError("Explicit local execution authorization is required")
+    if cancel_event is not None and cancel_event.is_set():
+        return None
+    exe, repo, root, pinned = _prepare(db_path, mission_id, project_root, worktree_root,
+                                       codex_bin, allow_execute, timeout, lease_seconds)
+    with contextlib.closing(core.connect(os.fspath(db_path))) as conn:
+        if cancel_event is not None and cancel_event.is_set():
+            return None
         job = mission.claim_next(conn, mission_id, owner, lease_seconds=lease_seconds)
         if not job:
             return None
@@ -296,19 +341,22 @@ def run_next(db_path, mission_id, owner, *, project_root, worktree_root,
         renew = lambda: _renew(conn, job, lease_seconds)
         try:
             renew()
-            base = _base(conn, job, root, repo, mission_id)
+            _check_cancel(cancel_event)
+            base = _base(conn, job, root, repo, mission_id, pinned)
+            _check_cancel(cancel_event)
             if tree.exists() or tree.is_symlink():
                 raise RunnerError("Attempt worktree path already exists")
             _git(repo, "worktree", "add", "-b", "agent-hq/" + name, str(tree), base, capture=False)
             _tree_ok(repo, tree, name)
             mission.checkpoint(conn, tid, token, base, str(tree), summary="Starting checkpoint")
-            base = _inherit_dependencies(conn, job, mission_id, repo, root, tree, name, renew, base)
+            base = _inherit_dependencies(conn, job, mission_id, repo, root, tree, name, renew, base,
+                                         cancel_event)
             prompt = ("Work only in this isolated Git worktree. Do not merge, push, change "
                       "branches, publish, or read another workspace. Your answer does not "
                       "verify the task.\nStarting commit: %s\nTask: %s\n%s\n"
                       % (base, job["title"], job.get("body") or ""))
             try:
-                status, message = _invoke(exe, tree, prompt, renew, timeout, min(5, lease_seconds/4))
+                status, message = _invoke(exe, tree, prompt, renew, timeout, min(5, lease_seconds/4), cancel_event)
             except KeyboardInterrupt:
                 status, message = "interrupted", "Stopped by operator; explicit requeue required"
             renew()
@@ -316,13 +364,15 @@ def run_next(db_path, mission_id, owner, *, project_root, worktree_root,
             mission.checkpoint(conn, tid, token, sha, str(tree), summary=message)
         except LeaseLost:
             raise
+        except RunCancelled as exc:
+            status, message = "interrupted", str(exc)
         except RunnerError as exc:
             status, message = "blocked", str(exc)
         except (OSError, subprocess.SubprocessError):
             status, message = "blocked", "Local process error; check the retained working tree"
         # Never finish or report an outcome after expiry/another owner's claim.
         renew()
-        if status == "blocked":
+        if status in {"blocked", "interrupted"}:
             # Preserve the last recorded commit even if the working tree is now
             # conflicted/dirty. Store only this runner's fixed diagnostic, never
             # CLI output. An attempt blocked before any checkpoint has no anchor.
@@ -333,4 +383,5 @@ def run_next(db_path, mission_id, owner, *, project_root, worktree_root,
         mission.finish_attempt(conn, tid, token, status, message=message)
         result = mission.get_task(conn, tid)
         result["runner_message"] = message
+        result["runner_attempt_id"] = aid
         return result
