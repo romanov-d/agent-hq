@@ -102,7 +102,7 @@ class Codex(Base):
         c=self.core.connect(path)
         self.assertEqual(c.execute("SELECT provider FROM sessions WHERE session_id='legacy'").fetchone()[0],"claude")
         self.assertIn("turn_id",{r[1] for r in c.execute("PRAGMA table_info(entries)")})
-        self.assertEqual(c.execute("SELECT value FROM meta WHERE key='schema'").fetchone()[0],"2")
+        self.assertEqual(c.execute("SELECT value FROM meta WHERE key='schema'").fetchone()[0],self.core.SCHEMA_VERSION)
         c.close()
 
     def test_forget_project_with_sessions(self):

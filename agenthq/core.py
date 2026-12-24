@@ -1,7 +1,7 @@
 """Agent HQ core: database access and domain logic.
 
 Shared by the CLI (bin/agent-hq), the MCP server, the hooks and the dashboard server.
-Pure Python standard library, so it runs anywhere Claude Code runs.
+Pure Python standard library; shared by local Codex tools and the dashboard.
 """
 import glob
 import json
@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 SCHEMA = os.path.join(HERE, "schema.sql")
-SCHEMA_VERSION = "2"
+SCHEMA_VERSION = "3"
 
 TASK_STATUSES = ("todo", "doing", "review", "blocked", "done", "drop")
 OPEN_STATUSES = ("todo", "doing", "review", "blocked")
@@ -48,34 +48,47 @@ def connect(path=None):
     conn = sqlite3.connect(path, timeout=5)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
-    ver = None
     try:
-        ver = conn.execute("SELECT value FROM meta WHERE key='schema'").fetchone()
-    except sqlite3.OperationalError:
-        pass
-    if not ver:
-        with open(SCHEMA, encoding="utf-8") as f:
-            conn.executescript(f.read())
-        conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES ('schema', ?)",
-                     ("1",))
-        conn.commit()
-    # Serialize additive migrations: several agents may start simultaneously.
-    if not ver or ver[0] != SCHEMA_VERSION:
+        # The fast path does not take a write lock on normal reads.
+        def version():
+            if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meta'").fetchone():
+                return None
+            row = conn.execute("SELECT value FROM meta WHERE key='schema'").fetchone()
+            return row[0] if row else None
+
+        if version() == SCHEMA_VERSION:
+            return conn
         conn.execute("BEGIN IMMEDIATE")
-        try:
+        ver = version()  # another process may have migrated while we waited
+        if ver not in (None, "1", "2", SCHEMA_VERSION):
+            raise ValueError("Unsupported Agent HQ schema version: %s" % ver)
+        if ver != SCHEMA_VERSION:
+            # executescript() implicitly commits: execute complete statements one
+            # by one instead so a failed migration leaves DDL and data unchanged.
+            with open(SCHEMA, encoding="utf-8") as f:
+                statement = ""
+                for line in f:
+                    statement += line
+                    if sqlite3.complete_statement(statement):
+                        conn.execute(statement)
+                        statement = ""
             if "provider" not in {r[1] for r in conn.execute("PRAGMA table_info(sessions)")}:
                 conn.execute("ALTER TABLE sessions ADD COLUMN provider TEXT NOT NULL DEFAULT 'claude'")
             if "turn_id" not in {r[1] for r in conn.execute("PRAGMA table_info(entries)")}:
                 conn.execute("ALTER TABLE entries ADD COLUMN turn_id TEXT NOT NULL DEFAULT ''")
-            conn.execute("""CREATE TABLE IF NOT EXISTS codex_turn_events (
-                session_id TEXT NOT NULL, turn_id TEXT NOT NULL, tool_use_id TEXT NOT NULL,
-                project_id INTEGER REFERENCES projects(id) ON DELETE CASCADE,
-                tool_kind TEXT NOT NULL, PRIMARY KEY(session_id, turn_id, tool_use_id))""")
             conn.execute("INSERT OR REPLACE INTO meta(key,value) VALUES ('schema',?)", (SCHEMA_VERSION,))
-            conn.commit()
-        except Exception:
-            conn.rollback()
-            raise
+        conn.commit()
+        # WAL is an optimization, not a requirement for fenced transactions.
+        # SQLite disallows changing journal mode inside the migration itself.
+        try:
+            conn.execute("PRAGMA journal_mode=WAL").fetchone()
+        except sqlite3.OperationalError as exc:
+            if "locked" not in str(exc):
+                raise
+    except BaseException:
+        conn.rollback()
+        conn.close()
+        raise
     return conn
 
 
