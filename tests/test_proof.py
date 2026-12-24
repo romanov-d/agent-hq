@@ -2,6 +2,8 @@
 import json
 import os
 import shutil
+import signal
+import sys
 import threading
 import time
 import subprocess
@@ -322,3 +324,35 @@ class Proof(unittest.TestCase):
         mission.pin_base(self.conn, self.mid, self.git(self.repo, "rev-parse", "HEAD"))
         self.prepare()
         self.assertEqual(self.verify()["status"], "verified")
+
+    def test_manual_sigterm_stops_running_test_and_keeps_review(self):
+        started = self.root / "started"
+        completed = self.root / "completed"
+        self.prepare(test="Path(%r).touch()\ntime.sleep(1.5)\nPath(%r).touch()" %
+                     (str(started), str(completed)))
+        driver = (
+            "from agenthq import core,proof; import sys; "
+            "conn=core.connect(sys.argv[1]); "
+            "\ntry: proof.verify_task(conn,int(sys.argv[2]),allow_execute=True)"
+            "\nexcept proof.ProofError as exc: print(str(exc)); sys.exit(3)"
+        )
+        proc = subprocess.Popen([sys.executable, "-c", driver, str(self.root / "db"), str(self.tid)],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                cwd=str(Path(proof.__file__).resolve().parents[1]))
+        try:
+            until = time.monotonic() + 8
+            while not started.exists() and proc.poll() is None and time.monotonic() < until:
+                time.sleep(.01)
+            self.assertTrue(started.exists())
+            proc.send_signal(signal.SIGTERM)
+            stdout, _ = proc.communicate(timeout=5)
+            self.assertEqual(proc.returncode, 3)
+            self.assertIn(b"proof cancelled", stdout)
+            time.sleep(1.6)
+            self.assertFalse(completed.exists())
+            self.assertEqual(self.evidence(), [])
+            self.assertEqual(mission.get_task(self.conn, self.tid)["status"], "review")
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                proc.communicate(timeout=5)

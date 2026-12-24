@@ -5,6 +5,7 @@ small environment below are not OS sandboxes: Python and Node tests run as the o
 Proof attests to these checks, not to the quality or completeness of a test suite.
 No captured console text is persisted or returned.
 """
+import contextlib
 import hashlib
 import math
 import os
@@ -15,6 +16,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -58,20 +60,43 @@ class _Budget:
             raise ProofError("deadline must be a finite monotonic time")
         self.cancel_event = cancel_event
         self.deadline = deadline
+        self.signalled = False
+        self.watch_signals = False
 
     def check(self):
-        if self.cancel_event is not None and self.cancel_event.is_set():
+        if self.signalled or (self.cancel_event is not None and self.cancel_event.is_set()):
             raise ProofError("proof cancelled; review remains open")
         if self.deadline is not None and time.monotonic() >= self.deadline:
             raise ProofError("proof deadline elapsed; review remains open")
 
     def interval(self, left):
         self.check()
-        if self.cancel_event is not None:
+        if self.watch_signals or self.cancel_event is not None:
             left = min(left, .1)
         if self.deadline is not None:
             left = min(left, max(0, self.deadline - time.monotonic()))
         return left
+
+
+@contextlib.contextmanager
+def _manual_signals(budget):
+    """Stop standalone verification without orphaning its new process groups."""
+    previous = {}
+    if threading.current_thread() is threading.main_thread():
+        def mark(_signum, _frame):
+            # Do not raise asynchronously between Popen and its cleanup block.
+            budget.signalled = True
+        for signum in (signal.SIGINT, signal.SIGTERM):
+            handler = signal.getsignal(signum)
+            if handler in (signal.SIG_DFL, signal.default_int_handler):
+                previous[signum] = handler
+                signal.signal(signum, mark)
+        budget.watch_signals = bool(previous)
+    try:
+        yield
+    finally:
+        for signum, handler in previous.items():
+            signal.signal(signum, handler)
 
 
 def _run(argv, cwd, env, timeout, limit, retain=False, completion=None, budget=None):
@@ -369,6 +394,11 @@ def verify_task(conn, task_id, *, allow_execute=False, cancel_event=None,
     if os.name != "posix":
         raise ProofError("process-group verification requires macOS or Linux")
     budget = _Budget(cancel_event, deadline)
+    with _manual_signals(budget):
+        return _verify(conn, task_id, budget, expected_attempt_id)
+
+
+def _verify(conn, task_id, budget, expected_attempt_id):
     budget.check()
     store = _store()
     task = store.get_task(conn, task_id)
