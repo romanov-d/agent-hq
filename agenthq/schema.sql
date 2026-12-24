@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   body        TEXT DEFAULT '',             -- context + acceptance criteria
   status      TEXT DEFAULT 'todo',         -- todo | doing | review | blocked | done | drop
   priority    INTEGER DEFAULT 2,
-  assignee    TEXT DEFAULT '',             -- '' | me | claude | any agent name
+  assignee    TEXT DEFAULT '',             -- '' | me | any agent name
   due         TEXT,                        -- YYYY-MM-DD
   blocked_by  TEXT DEFAULT '',             -- what we are waiting for
   created_by  TEXT DEFAULT 'me',
@@ -58,7 +58,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   cwd         TEXT,
   started_at  TEXT,
   ended_at    TEXT,
-  provider    TEXT NOT NULL DEFAULT 'claude'
+  provider    TEXT NOT NULL DEFAULT 'codex'
 );
 
 CREATE TABLE IF NOT EXISTS deals (
@@ -112,13 +112,14 @@ CREATE TABLE IF NOT EXISTS codex_turn_events (
 
 -- Mission proof is independent from legacy board tasks and their "done" flag.
 CREATE TABLE IF NOT EXISTS missions (
-  id INTEGER PRIMARY KEY,
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   title TEXT NOT NULL,
-  created_at REAL NOT NULL
+  created_at REAL NOT NULL,
+  base_sha TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS mission_tasks (
-  id INTEGER PRIMARY KEY,
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   mission_id INTEGER NOT NULL REFERENCES missions(id) ON DELETE CASCADE,
   title TEXT NOT NULL,
   body TEXT NOT NULL DEFAULT '',
@@ -137,7 +138,7 @@ CREATE TABLE IF NOT EXISTS mission_dependencies (
   CHECK(task_id <> requires_id)
 );
 CREATE TABLE IF NOT EXISTS mission_attempts (
-  id INTEGER PRIMARY KEY,
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   task_id INTEGER NOT NULL REFERENCES mission_tasks(id) ON DELETE CASCADE,
   owner TEXT NOT NULL,
   status TEXT NOT NULL CHECK(status IN ('running','review','verified','interrupted','failed','blocked')),
@@ -154,7 +155,7 @@ CREATE INDEX IF NOT EXISTS mission_attempts_task ON mission_attempts(task_id,id)
 CREATE UNIQUE INDEX IF NOT EXISTS mission_attempts_single_owner ON mission_attempts(task_id)
   WHERE status='running';
 CREATE TABLE IF NOT EXISTS mission_events (
-  id INTEGER PRIMARY KEY,
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   mission_id INTEGER NOT NULL REFERENCES missions(id) ON DELETE CASCADE,
   task_id INTEGER REFERENCES mission_tasks(id) ON DELETE CASCADE,
   attempt_id INTEGER REFERENCES mission_attempts(id) ON DELETE CASCADE,
@@ -164,7 +165,7 @@ CREATE TABLE IF NOT EXISTS mission_events (
 );
 CREATE INDEX IF NOT EXISTS mission_events_mission ON mission_events(mission_id,id);
 CREATE TABLE IF NOT EXISTS mission_evidence (
-  id INTEGER PRIMARY KEY,
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   attempt_id INTEGER NOT NULL UNIQUE REFERENCES mission_attempts(id) ON DELETE CASCADE,
   sha TEXT NOT NULL,
   passed INTEGER NOT NULL CHECK(passed IN (0,1)),

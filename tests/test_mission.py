@@ -45,6 +45,44 @@ class MissionTest(unittest.TestCase):
         m.finish_attempt(self.conn, tid, run["lease_token"], "review")
         return run
 
+    def test_base_race_pins_one_sha_for_all_runs(self):
+        gate = threading.Barrier(8)
+        hashes = ["%040x" % (i+1) for i in range(8)]
+        def pin(sha):
+            c = core.connect(self.path)
+            try:
+                gate.wait(5)
+                return m.pin_base(c, self.mid, sha)
+            finally:
+                c.close()
+        with concurrent.futures.ThreadPoolExecutor(8) as pool:
+            pinned = set(pool.map(pin, hashes))
+        self.assertEqual(len(pinned), 1)
+        sha = pinned.pop()
+        self.assertIn(sha, hashes)
+        self.assertEqual(m.pin_base(self.conn, self.mid, SHA), sha)
+        self.assertEqual(m.get_mission(self.conn, self.mid)["base_sha"], sha)
+        events = [e for e in m.snapshot(self.conn, self.mid)["events"] if e["kind"] == "base_pinned"]
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["metadata"], {"sha": sha})
+        with self.assertRaises(ValueError):
+            m.pin_base(self.conn, self.mid, "bad")
+
+    def test_ids_not_recycled_after_project_removed(self):
+        first = self.add()
+        old = self.claim()
+        core.forget_project(self.conn, self.project)
+        new_project = self.conn.execute("INSERT INTO projects(slug,name) VALUES('sample2','Sample 2')").lastrowid
+        self.conn.commit()
+        new_mid = m.create_mission(self.conn, new_project, "Fresh project")["id"]
+        new_tid = m.add_task(self.conn, new_mid, "Fresh task")["id"]
+        new_attempt = m.claim_next(self.conn, new_mid, "new")
+        # Worktree names carry these IDs. Never recycle them, even after archival
+        # records were explicitly removed using legacy project removal.
+        self.assertGreater(new_mid, self.mid)
+        self.assertGreater(new_tid, first)
+        self.assertGreater(new_attempt["attempt_id"], old["attempt_id"])
+
     def test_dependency_waits_for_verified_proof_not_worker_or_legacy_done(self):
         first = self.add(priority=3)
         second = self.add(priority=0, depends_on=[first, first])
@@ -87,8 +125,13 @@ class MissionTest(unittest.TestCase):
             self.assertFalse(m.heartbeat(self.conn, tid, old["lease_token"]))
             with self.assertRaises(ValueError):
                 m.finish_attempt(self.conn, tid, old["lease_token"], "review")
-            self.assertIsNone(self.claim())  # no implicit sweep or requeue
-            self.assertEqual(m.expire_leases(self.conn, self.mid), 1)
+            snap = m.snapshot(self.conn, self.mid)
+            self.assertEqual(snap["tasks"][0]["status"], "running")
+            self.assertTrue(snap["tasks"][0]["lease_expired"])
+            self.assertTrue(snap["attempts"][0]["lease_expired"])
+            self.assertEqual(len([e for e in snap["events"] if e["kind"] == "lease_expired"]), 0)
+            self.assertIsNone(self.claim())  # implicit sweep, never implicit retry
+            self.assertEqual(m.get_task(self.conn, tid)["status"], "interrupted")
             self.assertEqual(m.expire_leases(self.conn, self.mid), 0)
             self.assertIsNone(self.claim())
             m.requeue(self.conn, tid)
@@ -101,6 +144,55 @@ class MissionTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 m.checkpoint(self.conn, tid, old["lease_token"], "b"*40, "/tmp/stale")
             self.assertEqual(m.get_attempt(self.conn, new["attempt_id"])["checkpoint_sha"], "")
+
+    def test_requeue_actually_expired_running_task_is_atomic(self):
+        tid = self.add()
+        with mock.patch.object(m.time, "time", return_value=2000):
+            old = self.claim(lease_seconds=10)
+            other = self.add()
+            another = self.claim(lease_seconds=10)
+            self.assertEqual(another["id"], other)
+            self.assertFalse(m.get_task(self.conn, tid)["lease_expired"])
+            with self.assertRaises(ValueError):
+                m.requeue(self.conn, tid)
+        with mock.patch.object(m.time, "time", return_value=2010):
+            self.assertEqual(m.requeue(self.conn, tid)["status"], "queued")
+            self.assertEqual(m.get_attempt(self.conn, old["attempt_id"])["status"], "interrupted")
+            self.assertFalse(m.get_task(self.conn, tid)["lease_expired"])
+            events = m.snapshot(self.conn, self.mid)["events"]
+            self.assertEqual([e["kind"] for e in events][-2:], ["lease_expired", "requeued"])
+            self.assertEqual(m.get_task(self.conn, other)["status"], "running")
+            self.assertTrue(m.get_task(self.conn, other)["lease_expired"])
+            self.assertEqual(m.expire_leases(self.conn, self.mid), 1)
+            self.assertFalse(m.get_attempt(self.conn, another["attempt_id"])["lease_expired"])
+            self.assertFalse(m.heartbeat(self.conn, tid, old["lease_token"]))
+
+    def test_claim_sweeps_only_selected_mission_and_bypasses_interrupted(self):
+        tid = self.add()
+        next_tid = self.add()
+        other_mid = m.create_mission(self.conn, self.project, "Independent")["id"]
+        other_tid = m.add_task(self.conn, other_mid, "Other task")["id"]
+        with mock.patch.object(m.time, "time", return_value=3000):
+            self.claim(lease_seconds=10)
+            m.claim_next(self.conn, other_mid, "other", lease_seconds=10)
+        with mock.patch.object(m.time, "time", return_value=3010):
+            self.assertEqual(self.claim()["id"], next_tid)
+            self.assertEqual(m.get_task(self.conn, tid)["status"], "interrupted")
+            self.assertEqual(m.get_task(self.conn, other_tid)["status"], "running")
+            self.assertEqual(m.expire_leases(self.conn, other_mid), 1)
+            self.assertIsNone(self.claim())
+
+    def test_expired_last_attempt_preserved_without_auto_retry(self):
+        tid = self.add(max_attempts=1)
+        with mock.patch.object(m.time, "time", return_value=4000):
+            self.claim(lease_seconds=10)
+        with mock.patch.object(m.time, "time", return_value=4010):
+            with self.assertRaisesRegex(ValueError, "limit"):
+                m.requeue(self.conn, tid)
+            self.assertIsNone(self.claim())
+            self.assertEqual(m.get_task(self.conn, tid)["status"], "interrupted")
+            with self.assertRaisesRegex(ValueError, "limit"):
+                m.requeue(self.conn, tid)
 
     def test_attempt_limit_priority_and_restart(self):
         self.add(priority=1)
@@ -161,6 +253,17 @@ class MissionTest(unittest.TestCase):
                     m.record_verification(self.conn, tid, old_id, wrong_sha, passed, rows)
         self.assertEqual(m.get_task(self.conn, tid)["status"], "review")
         self.assertFalse(m.snapshot(self.conn, self.mid)["evidence"])
+
+    def test_agent_cost_never_discovers_transcripts_implicitly(self):
+        with mock.patch.dict(core.os.environ, {"AGENTHQ_TRANSCRIPTS": ""}):
+            with mock.patch.object(core.glob, "glob", side_effect=AssertionError("unexpected scan")):
+                self.assertEqual(core.agent_cost(self.conn)["calls"], 0)
+
+    def test_new_sessions_default_to_current_provider(self):
+        self.conn.execute("INSERT INTO sessions(session_id,cwd) VALUES('sample','/tmp/sample')")
+        self.conn.commit()
+        self.assertEqual(self.conn.execute("SELECT provider FROM sessions WHERE session_id='sample'").fetchone()[0],
+                         "codex")
 
     def test_no_checks_never_produces_verified(self):
         tid = self.add(checks=[])

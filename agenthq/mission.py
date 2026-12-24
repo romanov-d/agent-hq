@@ -22,7 +22,9 @@ _ATTEMPT_FIELDS = ("a.id,a.task_id,t.mission_id,a.owner,a.status,a.lease_expires
 _TASK_FIELDS = """t.id,t.mission_id,m.project_id,t.title,t.body,t.priority,t.status,t.created_at,
  t.checks_json,t.max_attempts,
  (SELECT max(a.id) FROM mission_attempts a WHERE a.task_id=t.id) AS current_attempt_id,
- (SELECT count(*) FROM mission_attempts a WHERE a.task_id=t.id) AS attempt_count"""
+ (SELECT count(*) FROM mission_attempts a WHERE a.task_id=t.id) AS attempt_count,
+ (SELECT a.lease_expires_at FROM mission_attempts a WHERE a.task_id=t.id
+  AND a.status='running' LIMIT 1) AS active_lease_expires_at"""
 _TASK_QUERY = "SELECT " + _TASK_FIELDS + " FROM mission_tasks t JOIN missions m ON m.id=t.mission_id"
 
 
@@ -91,7 +93,7 @@ def _event(conn, mid, tid, aid, kind, **metadata):
 
 
 def _mission_rows(conn, where="", args=()):
-    sql = """SELECT m.id,m.project_id,m.title,m.created_at,
+    sql = """SELECT m.id,m.project_id,m.title,m.created_at,m.base_sha,
  count(t.id) AS task_count,
  count(CASE WHEN t.status='verified' THEN 1 END) AS verified_count,
  CASE WHEN count(t.id)=0 THEN 'queued'
@@ -127,10 +129,33 @@ def create_mission(conn, project_id, title):
         return get_mission(conn, mid)
 
 
-def _task(row, deps):
+def pin_base(conn, mission_id, sha):
+    """Pin one full Git hash for this mission; no subsequent runner changes it.
+
+    The runner validates Git ownership before using this hash. Manual worker
+    claims remain independent of repository tools.
+    """
+    if not isinstance(sha, str) or not _SHA.fullmatch(sha):
+        raise ValueError("Mission base requires a full git commit SHA")
+    with _write(conn):
+        row = _one(conn, "SELECT base_sha FROM missions WHERE id=?", (mission_id,), "mission")
+        if row["base_sha"]:
+            return row["base_sha"]
+        conn.execute("UPDATE missions SET base_sha=? WHERE id=?", (sha, mission_id))
+        _event(conn, mission_id, None, None, "base_pinned", sha=sha)
+        return sha
+
+
+def _is_expired(status, deadline, at):
+    return status == "running" and deadline is not None and deadline <= at
+
+
+def _task(row, deps, at=None):
     result = dict(row)
     result["checks"] = json.loads(result.pop("checks_json"))
     result["depends_on"] = deps
+    result["lease_expired"] = _is_expired(result["status"], result.pop("active_lease_expires_at"),
+                                         time.time() if at is None else at)
     return result
 
 
@@ -141,9 +166,16 @@ def get_task(conn, task_id):
     return _task(row, deps)
 
 
+def _attempt(row, at=None):
+    item = dict(row)
+    item["lease_expired"] = _is_expired(item["status"], item["lease_expires_at"],
+                                       time.time() if at is None else at)
+    return item
+
+
 def get_attempt(conn, attempt_id):
-    return _one(conn, "SELECT " + _ATTEMPT_FIELDS + " FROM mission_attempts a JOIN mission_tasks t"
-                " ON t.id=a.task_id WHERE a.id=?", (attempt_id,), "mission attempt")
+    return _attempt(_one(conn, "SELECT " + _ATTEMPT_FIELDS + " FROM mission_attempts a JOIN mission_tasks t"
+                         " ON t.id=a.task_id WHERE a.id=?", (attempt_id,), "mission attempt"))
 
 
 def add_task(conn, mission_id, title, body="", priority=2, depends_on=(), checks=(), max_attempts=3):
@@ -176,6 +208,9 @@ def claim_next(conn, mission_id, owner, lease_seconds=60):
     _seconds(lease_seconds, 86400, "lease")
     with _write(conn):
         _one(conn, "SELECT id FROM missions WHERE id=?", (mission_id,), "mission")
+        # Fence abandoned owners after their deadline, even when the queue is empty.
+        # This only persists interruption; claiming again always requires requeue.
+        _expire(conn, mission_id=mission_id)
         ready = conn.execute("""SELECT t.id FROM mission_tasks t
           WHERE t.mission_id=? AND t.status='queued'
             AND (SELECT count(*) FROM mission_attempts a WHERE a.task_id=t.id) < t.max_attempts
@@ -262,25 +297,34 @@ def finish_attempt(conn, task_id, lease_token, status, message=""):
         return get_task(conn, task_id)
 
 
+def _expire(conn, mission_id=None, task_id=None):
+    """Sweep under an already-held write lock; live leases may not be revoked."""
+    sql = """SELECT a.id,a.task_id,t.mission_id FROM mission_attempts a
+      JOIN mission_tasks t ON t.id=a.task_id WHERE a.status='running' AND a.lease_expires_at<=?"""
+    args = [time.time()]
+    if mission_id is not None:
+        sql += " AND t.mission_id=?"
+        args.append(mission_id)
+    if task_id is not None:
+        sql += " AND a.task_id=?"
+        args.append(task_id)
+    expired = conn.execute(sql, args).fetchall()
+    for a in expired:
+        _finish(conn, a["task_id"], a["id"], a["mission_id"], "interrupted", "lease_expired")
+    return len(expired)
+
+
 def expire_leases(conn, mission_id=None):
     with _write(conn):
-        sql = """SELECT a.id,a.task_id,t.mission_id FROM mission_attempts a
-          JOIN mission_tasks t ON t.id=a.task_id WHERE a.status='running' AND a.lease_expires_at<=?"""
-        args = [time.time()]
-        if mission_id is not None:
-            sql += " AND t.mission_id=?"
-            args.append(mission_id)
-        expired = conn.execute(sql, args).fetchall()
-        for a in expired:
-            _finish(conn, a["task_id"], a["id"], a["mission_id"], "interrupted", "lease_expired")
-        return len(expired)
+        return _expire(conn, mission_id=mission_id)
 
 
 def requeue(conn, task_id):
     with _write(conn):
+        _expire(conn, task_id=task_id)
         task = get_task(conn, task_id)
         if task["status"] not in _RETRY:
-            raise ValueError("Only interrupted, failed or blocked tasks can be requeued")
+            raise ValueError("Only interrupted, failed, blocked or expired tasks can be requeued")
         if task["attempt_count"] >= task["max_attempts"]:
             raise ValueError("Attempt limit reached")
         conn.execute("UPDATE mission_tasks SET status='queued' WHERE id=?", (task_id,))
@@ -357,6 +401,7 @@ def snapshot(conn, mission_id=None):
         conn.execute("BEGIN")
     try:
         args = () if mission_id is None else (mission_id,)
+        at = time.time()  # all expiry indicators use the same observation time
         def where(alias):
             return "" if mission_id is None else " WHERE %s=?" % alias
         missions = _mission_rows(conn, where("m.id"), args)
@@ -368,10 +413,10 @@ def snapshot(conn, mission_id=None):
             deps.setdefault(r[0], []).append(r[1])
         tasks = []
         for r in conn.execute(_TASK_QUERY + where("t.mission_id") + " ORDER BY t.id", args):
-            t = _task(r, deps.get(r["id"], []))
+            t = _task(r, deps.get(r["id"], []), at)
             del t["body"]
             tasks.append(t)
-        attempts = [dict(r) for r in conn.execute("SELECT " + _ATTEMPT_FIELDS +
+        attempts = [_attempt(r, at) for r in conn.execute("SELECT " + _ATTEMPT_FIELDS +
                     " FROM mission_attempts a JOIN mission_tasks t ON t.id=a.task_id" +
                     where("t.mission_id") + " ORDER BY a.id", args)]
         events = []

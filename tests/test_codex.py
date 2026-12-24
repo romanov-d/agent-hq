@@ -61,8 +61,8 @@ class Codex(Base):
         cmds=[{"jsonrpc":"2.0","id":i,"method":"tools/call","params":{"name":n,"arguments":a}}
               for i,(n,a) in enumerate([
               ("task_add",{"project":"shop","title":"Add filters"}),
-              ("task_claim",{"id":1,"assignee":"codex-a"}),
-              ("task_claim",{"id":1,"assignee":"claude-b"}),
+              ("task_claim",{"id":1,"project":"shop","assignee":"codex-a"}),
+              ("task_claim",{"id":1,"project":"shop","assignee":"codex-b"}),
               ("log",{"project":"shop","text":"Added filters","kind":"result",
                       "session_id":"cdx-session","turn_id":"turn-1"}),
               ("task_add",{"title":"Missing project"})],1)]
@@ -94,7 +94,7 @@ class Codex(Base):
     def test_v1_migration(self):
         path=os.path.join(self.tmp.name,"v1.db")
         old=Path(ROOT,"agenthq/schema.sql").read_text()
-        old=old.split("-- Only event identifiers")[0].replace(",\n  turn_id     TEXT NOT NULL DEFAULT ''","").replace(",\n  provider    TEXT NOT NULL DEFAULT 'claude'","")
+        old=old.split("-- Only event identifiers")[0].replace(",\n  turn_id     TEXT NOT NULL DEFAULT ''","").replace(",\n  provider    TEXT NOT NULL DEFAULT 'codex'","")
         c=sqlite3.connect(path);c.executescript(old)
         c.execute("INSERT INTO meta VALUES('schema','1')")
         c.execute("INSERT INTO sessions(session_id,cwd,started_at) VALUES('legacy','/tmp/project','2026-01-01')")

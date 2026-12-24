@@ -25,7 +25,7 @@ DEAL_STAGES = ("lead", "talk", "proposal", "won", "invoiced", "paid", "lost")
 # Files that mark a folder as a project worth tracking.
 MARKERS = (".git", "package.json", "pyproject.toml", "requirements.txt", "Cargo.toml",
            "go.mod", "project.godot", "pubspec.yaml", "Gemfile", "composer.json",
-           "deno.json", "CLAUDE.md", "AGENTS.md", "setup.py", "build.gradle", "Package.swift")
+           "deno.json", "AGENTS.md", "setup.py", "build.gradle", "Package.swift")
 
 
 # ---------------------------------------------------------------- basics
@@ -202,7 +202,7 @@ def detect_summary(path):
                 return d.strip()[:160]
     except Exception:
         pass
-    for name in ("README.md", "readme.md", "README", "CLAUDE.md"):
+    for name in ("README.md", "readme.md", "README"):
         p = os.path.join(path, name)
         if not os.path.exists(p):
             continue
@@ -557,18 +557,22 @@ def _prices():
 
 
 def agent_cost(conn, days=30, transcripts=None):
-    """USD spent on model calls per project, from Claude Code transcripts (~/.claude/projects).
+    """Historical cost estimate from explicitly supplied legacy transcript fixtures.
 
-    Each transcript line carries the cwd it ran in, so cost is attributed to the
-    tracked project that contains that cwd. Prices live in agenthq/prices.json.
+    Never discover private session data automatically. An operator must provide a
+    path or AGENTHQ_TRANSCRIPTS. Each transcript line carries the cwd it ran in,
+    allowing attribution; model prices are historical estimates in prices.json,
+    not live billing information.
     """
+    pattern = transcripts or os.environ.get("AGENTHQ_TRANSCRIPTS")
+    if not pattern:
+        return {"days": days, "total": 0.0, "calls": 0, "by_project": {}, "by_day": {}}
+    pattern = os.path.expanduser(pattern)
     prices = _prices()
     since = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d")
     projects = [(r["path"].rstrip("/"), r["id"]) for r in
                 conn.execute("SELECT id, path FROM projects WHERE path IS NOT NULL AND path != ''")]
     projects.sort(key=lambda x: -len(x[0]))
-    pattern = transcripts or os.environ.get("AGENTHQ_TRANSCRIPTS") or \
-        os.path.expanduser("~/.claude/projects/*/*.jsonl")
     seen, per, per_day, total = set(), {}, {}, 0.0
     for f in glob.glob(pattern):
         try:
