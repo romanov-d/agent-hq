@@ -1,0 +1,223 @@
+{
+  "schema": 1,
+  "source": "synthetic",
+  "baseline": "7588a4dc9dfee777906d25c560176f269be3928c",
+  "intermediate": "09bae15d7677345ca8204ade915baeed7d134677",
+  "candidate": "31dd5ce5f0a5641c4d297365140dfb5acea51693",
+  "before": {
+    "schema": 1,
+    "source_sha": "7588a4dc9dfee777906d25c560176f269be3928c",
+    "snapshot_files": 3,
+    "status": "findings",
+    "known_findings": 12,
+    "scanners": [
+      {
+        "name": "gitleaks",
+        "version": "8.30.1",
+        "executable_sha256": "052d18829513f92eb683b63cd15b34d845f9a7adec761fe26cd462eb3c771422",
+        "status": "findings",
+        "findings": 1,
+        "rules_sha256": "a8466aeb2793cfe084b1d8f4bae03ae12cf26ddc1794b4d63cc68cb3965e18b1",
+        "scope": "pinned directory; built-in secret rules plus synthetic sentinel",
+        "evidence": {
+          "exit_code": 23,
+          "timed_out": false,
+          "output_truncated": false,
+          "duration_ms": 28,
+          "stdout_bytes": 705,
+          "stderr_bytes": 0
+        }
+      },
+      {
+        "name": "semgrep",
+        "version": "1.187.0",
+        "executable_sha256": "b40c7159ffb81116d523fea737dd8fd350be81ae0bc9cf9b04838f57c1fe270b",
+        "status": "findings",
+        "findings": 1,
+        "scope": "minimal Python rule pack, not a complete SAST audit",
+        "candidate_files": 1,
+        "scanned_files": 1,
+        "rules_sha256": "ee92d4df8f5aa2d9f5c46ad944623bdf3d8545fa08d336248efb50ebb9d3379b",
+        "evidence": {
+          "exit_code": 1,
+          "timed_out": false,
+          "output_truncated": false,
+          "duration_ms": 1405,
+          "stdout_bytes": 1968,
+          "stderr_bytes": 577
+        }
+      },
+      {
+        "name": "osv-scanner",
+        "version": "2.7.1",
+        "executable_sha256": "82b84b72f905ca09a4efa765d6cb143ffd6a1b956f41f85a67e5f146587605d5",
+        "status": "findings",
+        "findings": 10,
+        "scope": "supported dependency lockfiles; local advisory data only",
+        "lockfile_count": 1,
+        "offline_databases": [
+          {
+            "ecosystem": "PyPI",
+            "sha256": "03996596214eae6240aee6d6e4948b207a11cc332d65c62cbe020902b01c30a6",
+            "bytes": 39078181
+          }
+        ],
+        "database_freshness": "unverified",
+        "package_count": 1,
+        "scanned_lockfiles": 1,
+        "evidence": {
+          "exit_code": 1,
+          "timed_out": false,
+          "output_truncated": false,
+          "duration_ms": 1487,
+          "stdout_bytes": 82314,
+          "stderr_bytes": 0
+        }
+      }
+    ]
+  },
+  "intermediate_result": {
+    "schema": 1,
+    "source_sha": "09bae15d7677345ca8204ade915baeed7d134677",
+    "snapshot_files": 3,
+    "status": "findings",
+    "known_findings": 2,
+    "scanners": [
+      {
+        "name": "gitleaks",
+        "version": "8.30.1",
+        "executable_sha256": "052d18829513f92eb683b63cd15b34d845f9a7adec761fe26cd462eb3c771422",
+        "status": "pass",
+        "findings": 0,
+        "rules_sha256": "a8466aeb2793cfe084b1d8f4bae03ae12cf26ddc1794b4d63cc68cb3965e18b1",
+        "scope": "pinned directory; built-in secret rules plus synthetic sentinel",
+        "evidence": {
+          "exit_code": 0,
+          "timed_out": false,
+          "output_truncated": false,
+          "duration_ms": 32,
+          "stdout_bytes": 3,
+          "stderr_bytes": 0
+        }
+      },
+      {
+        "name": "semgrep",
+        "version": "1.187.0",
+        "executable_sha256": "b40c7159ffb81116d523fea737dd8fd350be81ae0bc9cf9b04838f57c1fe270b",
+        "status": "pass",
+        "findings": 0,
+        "scope": "minimal Python rule pack, not a complete SAST audit",
+        "candidate_files": 1,
+        "scanned_files": 1,
+        "rules_sha256": "ee92d4df8f5aa2d9f5c46ad944623bdf3d8545fa08d336248efb50ebb9d3379b",
+        "evidence": {
+          "exit_code": 0,
+          "timed_out": false,
+          "output_truncated": false,
+          "duration_ms": 1612,
+          "stdout_bytes": 1435,
+          "stderr_bytes": 578
+        }
+      },
+      {
+        "name": "osv-scanner",
+        "version": "2.7.1",
+        "executable_sha256": "82b84b72f905ca09a4efa765d6cb143ffd6a1b956f41f85a67e5f146587605d5",
+        "status": "findings",
+        "findings": 2,
+        "scope": "supported dependency lockfiles; local advisory data only",
+        "lockfile_count": 1,
+        "offline_databases": [
+          {
+            "ecosystem": "PyPI",
+            "sha256": "03996596214eae6240aee6d6e4948b207a11cc332d65c62cbe020902b01c30a6",
+            "bytes": 39078181
+          }
+        ],
+        "database_freshness": "unverified",
+        "package_count": 1,
+        "scanned_lockfiles": 1,
+        "evidence": {
+          "exit_code": 1,
+          "timed_out": false,
+          "output_truncated": false,
+          "duration_ms": 2112,
+          "stdout_bytes": 16663,
+          "stderr_bytes": 0
+        }
+      }
+    ]
+  },
+  "after": {
+    "schema": 1,
+    "source_sha": "31dd5ce5f0a5641c4d297365140dfb5acea51693",
+    "snapshot_files": 3,
+    "status": "pass",
+    "known_findings": 0,
+    "scanners": [
+      {
+        "name": "gitleaks",
+        "version": "8.30.1",
+        "executable_sha256": "052d18829513f92eb683b63cd15b34d845f9a7adec761fe26cd462eb3c771422",
+        "status": "pass",
+        "findings": 0,
+        "rules_sha256": "a8466aeb2793cfe084b1d8f4bae03ae12cf26ddc1794b4d63cc68cb3965e18b1",
+        "scope": "pinned directory; built-in secret rules plus synthetic sentinel",
+        "evidence": {
+          "exit_code": 0,
+          "timed_out": false,
+          "output_truncated": false,
+          "duration_ms": 30,
+          "stdout_bytes": 3,
+          "stderr_bytes": 0
+        }
+      },
+      {
+        "name": "semgrep",
+        "version": "1.187.0",
+        "executable_sha256": "b40c7159ffb81116d523fea737dd8fd350be81ae0bc9cf9b04838f57c1fe270b",
+        "status": "pass",
+        "findings": 0,
+        "scope": "minimal Python rule pack, not a complete SAST audit",
+        "candidate_files": 1,
+        "scanned_files": 1,
+        "rules_sha256": "ee92d4df8f5aa2d9f5c46ad944623bdf3d8545fa08d336248efb50ebb9d3379b",
+        "evidence": {
+          "exit_code": 0,
+          "timed_out": false,
+          "output_truncated": false,
+          "duration_ms": 1640,
+          "stdout_bytes": 1437,
+          "stderr_bytes": 578
+        }
+      },
+      {
+        "name": "osv-scanner",
+        "version": "2.7.1",
+        "executable_sha256": "82b84b72f905ca09a4efa765d6cb143ffd6a1b956f41f85a67e5f146587605d5",
+        "status": "pass",
+        "findings": 0,
+        "scope": "supported dependency lockfiles; local advisory data only",
+        "lockfile_count": 1,
+        "offline_databases": [
+          {
+            "ecosystem": "PyPI",
+            "sha256": "03996596214eae6240aee6d6e4948b207a11cc332d65c62cbe020902b01c30a6",
+            "bytes": 39078181
+          }
+        ],
+        "database_freshness": "unverified",
+        "package_count": 1,
+        "scanned_lockfiles": 1,
+        "evidence": {
+          "exit_code": 0,
+          "timed_out": false,
+          "output_truncated": false,
+          "duration_ms": 1461,
+          "stdout_bytes": 568,
+          "stderr_bytes": 0
+        }
+      }
+    ]
+  }
+}

@@ -16,12 +16,17 @@ The project is picked from the current folder, so most commands need no -p.
   agent-hq cost [--transcripts GLOB] [--pricing FILE] [--days 30]  opt-in historical estimate
   agent-hq ui [--port 7788]          open the dashboard
   agent-hq crash-lab run MANIFEST --allow-execute [--report NEW.json] [--html NEW.html]
+  agent-hq security-gate run REPO REF --allow-execute [--osv-db DIR] [--report NEW.json]
+  agent-hq visual-proof run MANIFEST --output NEW_DIRECTORY --allow-execute
   agent-hq doctor                    check the installation
 """
 import argparse
 import json
 import os
 from pathlib import Path
+import re
+import shutil
+import signal
 import subprocess
 import sys
 
@@ -424,6 +429,145 @@ def crash_lab_parsers(sub):
     run.set_defaults(fn=cmd_crash_lab)
 
 
+def security_gate_exit_code(report):
+    """0: verified scoped pass; 1: complete findings; 2: invalid; 3: incomplete."""
+    if not isinstance(report, dict) or type(report.get("schema")) is not int or report["schema"] != 1:
+        return 2
+    sha = report.get("source_sha")
+    if not isinstance(sha, str) or not re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", sha):
+        return 2
+    if type(report.get("snapshot_files")) is not int or report["snapshot_files"] < 0:
+        return 2
+    scanners = report.get("scanners")
+    if not isinstance(scanners, list) or not all(isinstance(item, dict) for item in scanners):
+        return 2
+    names = [item.get("name") for item in scanners]
+    if len(names) != 3 or not all(isinstance(name, str) for name in names) or set(names) != {"gitleaks", "semgrep", "osv-scanner"}:
+        return 2
+    statuses = []
+    total = 0
+    for item in scanners:
+        status, count = item.get("status"), item.get("findings")
+        if count is not None and (type(count) is not int or count < 0):
+            return 2
+        if status not in ("pass", "findings", "not_verified"):
+            return 2
+        if status == "pass" and count != 0:
+            return 2
+        if status == "findings" and (type(count) is not int or count <= 0):
+            return 2
+        statuses.append(status)
+        total += count or 0
+    known_findings = report.get("known_findings")
+    if type(known_findings) is not int or known_findings != total:
+        return 2
+    aggregate = "not_verified" if "not_verified" in statuses else "findings" if "findings" in statuses else "pass"
+    if report.get("status") != aggregate:
+        return 2
+    return {"pass": 0, "findings": 1, "not_verified": 3}[aggregate]
+
+
+def cmd_security_gate(conn, args):
+    # Standalone evidence command: do not initialize/register an HQ database.
+    if not args.allow_execute:
+        print("agent-hq security-gate: Review the pinned repository and trusted local scanners; explicit --allow-execute is required.", file=sys.stderr)
+        raise SystemExit(2)
+    try:
+        report_path = new_output_path(args.report)
+        from agenthq.security_gate import run_security_gate
+        report = run_security_gate(Path(args.repo).expanduser(), args.ref, allow_execute=True,
+                                   osv_db=Path(args.osv_db).expanduser() if args.osv_db else None)
+        result = security_gate_exit_code(report)
+        if result == 2:
+            raise ValueError("Invalid or inconsistent local scanner report")
+        data = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+        write_new_output(report_path, data)
+        sys.stdout.write(data)
+    except (ValueError, OSError, RuntimeError, LookupError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
+        print(f"agent-hq security-gate: {exc}", file=sys.stderr)
+        raise SystemExit(2) from None
+    raise SystemExit(result)
+
+
+def security_gate_parsers(sub):
+    gate = sub.add_parser("security-gate", help="collect scoped observations from trusted local scanners")
+    ops = gate.add_subparsers(dest="action", required=True)
+    run = ops.add_parser("run", help="scan a pinned local Git revision only",
+                         epilog="0 scoped pass; 1 complete findings; 2 input/consent error; 3 incomplete. "
+                                "No download or deployment; incomplete scans do not pass.")
+    run.add_argument("repo", metavar="REPO")
+    run.add_argument("ref", metavar="REF")
+    run.add_argument("--allow-execute", action="store_true", help="authorize reviewed local scanner executables")
+    run.add_argument("--osv-db", metavar="DIR", help="explicit reviewed offline advisory cache")
+    run.add_argument("--report", metavar="NEW_JSON", help="save the sanitized JSON report to a new private file")
+    run.set_defaults(fn=cmd_security_gate)
+
+
+def cmd_visual_proof(conn, args):
+    # Execute only the reviewed checked-in runner. No DB, shell, npm or auto-install.
+    if not args.allow_execute:
+        print("agent-hq visual-proof: Review the local test fixture and installed browser tooling; explicit --allow-execute is required.", file=sys.stderr)
+        raise SystemExit(2)
+    if os.name != "posix":
+        print("agent-hq visual-proof: macOS or Linux is required", file=sys.stderr)
+        raise SystemExit(2)
+    node = shutil.which("node")
+    if not node:
+        print(json.dumps({"status": "incomplete", "reason": "Node.js is not available on server PATH"}))
+        raise SystemExit(3)
+    script = Path(__file__).resolve().parents[1] / "toolchain" / "visual-proof.cjs"
+    if script.is_symlink() or not script.is_file():
+        print("agent-hq visual-proof: checked-in local runner is unavailable", file=sys.stderr)
+        raise SystemExit(2)
+    # Do not resolve caller file paths: the underlying runner rejects symlink
+    # manifests and existing output directories. Forward only known flags.
+    argv = [str(Path(node).resolve()), str(script),
+            "--manifest", str(Path(args.manifest).expanduser().absolute()),
+            "--output", str(Path(args.output).expanduser().absolute()), "--allow-execute"]
+    # Users may supply reviewed package paths and browser caches explicitly.
+    # Do not inherit Node preloads, provider secrets or unrelated environment.
+    allowed = ("HOME", "PATH", "TMPDIR", "TMP", "TEMP", "LANG", "LC_ALL", "XDG_CACHE_HOME",
+               "PLAYWRIGHT_MODULE", "AXE_CORE_MODULE", "PNGJS_MODULE", "PLAYWRIGHT_BROWSERS_PATH")
+    env = {key: os.environ[key] for key in allowed if key in os.environ}
+    try:
+        process = subprocess.Popen(argv, env=env, start_new_session=True)
+    except OSError:
+        print(json.dumps({"status": "incomplete", "reason": "Could not launch local Node process"}))
+        raise SystemExit(3) from None
+    try:
+        status = process.wait(timeout=180)
+    except (KeyboardInterrupt, subprocess.TimeoutExpired):
+        # Bounded outer wait. Cleanup the process group on interruption rather
+        # than leaving the Node runner active after the CLI has returned.
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            process.wait()
+        print("agent-hq visual-proof: interrupted or timed out; result incomplete", file=sys.stderr)
+        raise SystemExit(3) from None
+    raise SystemExit(status if status in (0, 1, 2, 3) else 3)
+
+
+def visual_proof_parsers(sub):
+    visual = sub.add_parser("visual-proof", help="capture local browser checks and screenshot evidence")
+    ops = visual.add_subparsers(dest="action", required=True)
+    run = ops.add_parser("run", help="run a trusted isolated loopback test fixture",
+                         epilog="0 declared checks pass; 1 failed checks; 2 input/consent/setup error; 3 incomplete. "
+                                "Uses a reviewed local Node/Playwright installation; no package is downloaded.")
+    run.add_argument("manifest", metavar="MANIFEST")
+    run.add_argument("--output", required=True, metavar="NEW_DIRECTORY")
+    run.add_argument("--allow-execute", action="store_true", help="authorize trusted local browser execution")
+    run.set_defaults(fn=cmd_visual_proof)
+
+
 def cmd_doctor(conn, args):
     from agenthq import doctor
     sys.exit(doctor.run(conn))
@@ -443,6 +587,8 @@ def main():
 
     mission_parsers(sub)
     crash_lab_parsers(sub)
+    security_gate_parsers(sub)
+    visual_proof_parsers(sub)
     for install_cmd in ("install", "uninstall"):
         sub.add_parser(install_cmd, help=install_cmd + " this checkout's Codex MCP server and hooks").set_defaults(fn=cmd_install)
 
@@ -552,7 +698,7 @@ def main():
     args = ap.parse_args()
     try:
         fn = getattr(args, "fn", None) or cmd_status
-        if fn in (cmd_install, cmd_codex_hooks, cmd_crash_lab):
+        if fn in (cmd_install, cmd_codex_hooks, cmd_crash_lab, cmd_security_gate, cmd_visual_proof):
             return fn(None, args)
         conn = core.connect()
         try:

@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "agent-hq",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Local Codex mission control: recover interrupted work, verify exact commits, and rehearse breaking releases across Git revisions.",
   "author": {
     "name": "Denis Romanov"

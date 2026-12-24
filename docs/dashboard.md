@@ -1,6 +1,6 @@
 # Dashboard
 
-The dashboard is a local workspace with eleven views. It is not a hosted account manager, model provider, or terminal execution endpoint. Open from a trusted checkout:
+The dashboard is a local workspace with thirteen views. It is not a hosted account manager, model provider, or terminal execution endpoint. Open from a trusted checkout:
 
 ```sh
 bin/agent-hq ui
@@ -58,6 +58,8 @@ Register a project from its Git root with `agent-hq p add .` or use `bin/agent-h
 | Skills | The eight shipped guidance files, with readable instructions |
 | Access | Local presence checks for Python, Git, the SQLite database, Codex CLI on the server PATH and the managed installer receipt |
 | Crash Lab | A recorded historical MarkupSafe/Jinja compatibility report, with inspectable matrix cells and observed input/expected/output values |
+| Security Gate | Recorded actual scanner observations against synthetic pinned commits, including evidence of findings and incomplete status |
+| Visual Proof | Recorded synthetic Chromium/WebKit before/after browser measurements and pixel comparison evidence |
 
 [Capabilities](img/dashboard-capabilities.png) · [Skills](img/dashboard-skills.png) · [Access](img/dashboard-access.png) · [Crash Lab](img/dashboard-crash-lab.png)
 
@@ -78,6 +80,16 @@ The dashboard only displays the checked-in historical MarkupSafe/Jinja example. 
 ![Recorded historical release rehearsal](img/dashboard-crash-lab.png)
 
 The historical report records three passing combinations and one mismatch for a single declared rendering case. [Full report](examples/jinja-markupsafe/report.json) · [Pinned source provenance](examples/jinja-markupsafe/provenance.json) · [Reproduction guide](crash-lab.md#reproduce-a-historical-release-regression).
+
+### Security Gate and Visual Proof
+
+The optional toolchain views display recorded synthetic observations, not a fresh scan or browser run. The Security Gate view lets you inspect the scoped statuses/findings from Gitleaks, Semgrep and OSV-Scanner and the checks' pinned revisions. Visual Proof presents measured browser behavior and screenshot evidence. Access also lists locally detected optional executables and reviewed MCP readiness evidence; it does not infer a live MCP connection or model permission.
+
+![Recorded Security Gate results](img/dashboard-security-gate.png)
+
+![Recorded Visual Proof results](img/dashboard-visual-proof.png)
+
+The browser may copy commands for review but never executes them. Run the separate [Security Gate CLI](security-gate.md), [Visual Proof CLI](visual-proof.md) and, if desired, the [manual browser MCP smoke](toolchain-mcp.md) in a trusted, isolated environment. The optional packages are not installed or configured by the dashboard.
 
 ## Visual system
 

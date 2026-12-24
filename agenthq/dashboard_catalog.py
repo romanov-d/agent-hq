@@ -5,6 +5,8 @@ A local executable or installer receipt is a presence check, never proof that
 Codex can run, that MCP is connected, or that a user granted access.
 """
 from contextlib import ExitStack
+import base64
+import binascii
 import hashlib
 import json
 import os
@@ -24,6 +26,26 @@ SKILLS = ("agent-hq", "crash-lab", "debug-loop", "review-before-done",
 # example. A modified/replaced artifact is not silently described as checked in.
 HISTORICAL_REPORT_SHA256 = "11da596451b8498ca55fc2b242c0bdd89b971b50b2d69c66eb4d687ca313001b"
 HISTORICAL_REPORT = ("docs", "examples", "jinja-markupsafe", "report.json")
+TOOLCHAIN_PINS = ("toolchain", "mcp-pins.json")
+TOOLCHAIN_EVIDENCE = ("docs", "examples", "toolchain", "evidence.json")
+# Review and update this digest alongside deliberate changes to the bundled
+# synthetic evidence. Altered or missing artifacts fail closed.
+TOOLCHAIN_EVIDENCE_SHA256 = "531c840b7184e3824278b09306abcd0ebfa29874661504babafc6a86466c1f28"
+TOOLCHAIN_EVIDENCE_LIMIT = 256 * 1024
+TOOLCHAIN_SCANNERS = (("Gitleaks", "gitleaks"), ("OSV-Scanner", "osv-scanner"),
+                      ("Semgrep", "semgrep"))
+_MCP_PACKAGES = ("@playwright/mcp", "chrome-devtools-mcp")
+# The manifest also records runtime dependencies; only the two actual MCP
+# server packages are surfaced as MCP pins. These are never installation or
+# connection observations.
+_PIN_PACKAGES = {
+    "@playwright/mcp": ("Apache-2.0", "https://github.com/microsoft/playwright-mcp"),
+    "chrome-devtools-mcp": ("BSD-3-Clause", "https://github.com/ChromeDevTools/chrome-devtools-mcp"),
+    "axe-core": ("MPL-2.0", "https://github.com/dequelabs/axe-core"),
+    "playwright": ("Apache-2.0", "https://github.com/microsoft/playwright"),
+    "playwright-core": ("Apache-2.0", "https://github.com/microsoft/playwright"),
+}
+_NPM_REGISTRY = "https://registry.npmjs.org/"
 
 
 def read_packaged(parts, limit):
@@ -145,6 +167,93 @@ def _crash_lab():
     return result
 
 
+def _strict_object(raw):
+    """Strict UTF-8 JSON object; reject duplicate keys and nonfinite values."""
+    if raw is None:
+        return None
+
+    def pairs(items):
+        result = {}
+        for name, value in items:
+            if name in result:
+                raise ValueError("duplicate key")
+            result[name] = value
+        return result
+
+    def nonfinite(_value):
+        raise ValueError("nonfinite number")
+
+    try:
+        data = json.loads(raw.decode("utf-8"), object_pairs_hook=pairs,
+                          parse_constant=nonfinite)
+        # JSON may parse a very large exponent into infinity as well.
+        json.dumps(data, allow_nan=False)
+        return data if isinstance(data, dict) else None
+    except (UnicodeError, ValueError, RecursionError):
+        return None
+
+
+def _valid_pin(name, record):
+    if not isinstance(record, dict) or set(record) != {
+            "version", "license", "repository", "tarball", "integrity"}:
+        return False
+    version = record["version"]
+    if (not isinstance(version, str) or len(version) > 64
+            or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)*", version)):
+        return False
+    license_id, repository = _PIN_PACKAGES[name]
+    tarball = _NPM_REGISTRY + name + "/-/" + name.rsplit("/", 1)[-1] + "-" + version + ".tgz"
+    if (record["license"] != license_id or record["repository"] != repository
+            or record["tarball"] != tarball):
+        return False
+    integrity = record["integrity"]
+    if not isinstance(integrity, str) or not re.fullmatch(r"sha512-[A-Za-z0-9+/]{86}==", integrity):
+        return False
+    try:
+        return len(base64.b64decode(integrity[7:], validate=True)) == 64
+    except (ValueError, binascii.Error):
+        return False
+
+
+def _mcp_pins():
+    manifest = _strict_object(read_packaged(TOOLCHAIN_PINS, 16 * 1024))
+    if (manifest is None or set(manifest) != {"schema", "registry", "packages"}
+            or type(manifest["schema"]) is not int or manifest["schema"] != 1
+            or manifest["registry"] != _NPM_REGISTRY):
+        return []
+    packages = manifest["packages"]
+    if (not isinstance(packages, dict) or set(packages) != set(_PIN_PACKAGES)
+            or not all(_valid_pin(name, packages[name]) for name in _PIN_PACKAGES)):
+        return []
+    return [{"name": name, "version": packages[name]["version"],
+             "license": packages[name]["license"]} for name in _MCP_PACKAGES]
+
+
+def _toolchain_evidence():
+    result = {"available": False, "source": "bundled synthetic example",
+              "report": None, "artifact_sha256": None}
+    raw = read_packaged(TOOLCHAIN_EVIDENCE, TOOLCHAIN_EVIDENCE_LIMIT)
+    if raw is None or hashlib.sha256(raw).hexdigest() != TOOLCHAIN_EVIDENCE_SHA256:
+        return result
+    # Only the exact reviewed artifact is eligible. No discovery, user path,
+    # current scan, or external access. Evidence remains synthetic and local.
+    data = _strict_object(raw)
+    if (data is not None and set(data) == {"schema", "source", "security", "visual", "mcp"}
+            and type(data["schema"]) is int and data["schema"] == 1
+            and data["source"] == result["source"]
+            and all(isinstance(data[key], dict) for key in ("security", "visual", "mcp"))
+            and type(data["mcp"].get("model_calls")) is int and data["mcp"]["model_calls"] == 0):
+        result.update(available=True, report=data, artifact_sha256=TOOLCHAIN_EVIDENCE_SHA256)
+    return result
+
+
+def _toolchain():
+    return {"scanners": [{"name": label, "detected": shutil.which(command) is not None}
+                         for label, command in TOOLCHAIN_SCANNERS],
+            "node_detected": shutil.which("node") is not None,
+            "mcp_pins": _mcp_pins(), "evidence": _toolchain_evidence()}
+
+
 def snapshot(*, db_read=False):
     """Return local package metadata and non-sensitive presence observations."""
     return {
@@ -162,4 +271,5 @@ def snapshot(*, db_read=False):
             "model_access": "unverified",
         },
         "crash_lab": _crash_lab(),
+        "toolchain": _toolchain(),
     }

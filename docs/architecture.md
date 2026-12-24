@@ -1,6 +1,6 @@
 # Architecture
 
-Agent HQ's two execution paths share an operator-controlled local CLI, not an agent's promise or the browser's privileges. Mission coordination persists in SQLite; Crash Lab emits independent JSON and HTML evidence. Neither execution path selects a model provider or creates a hosted account.
+Agent HQ's core execution paths share an operator-controlled local CLI, not an agent's promise or the browser's privileges. Mission coordination persists in SQLite; Crash Lab emits independent JSON and HTML evidence. Neither execution path selects a model provider or creates a hosted account.
 
 ## Component map
 
@@ -45,9 +45,14 @@ Agent HQ's two execution paths share an operator-controlled local CLI, not an ag
                                                   |
                                                   v
                                           JSON + HTML report
+       |
+       +-- security-gate run ----> security_gate.py --> reviewed scanners
+       |                                             (local Git snapshot)
+       +-- visual-proof run -----> visual-proof.cjs --> local browser fixture
+                                      optional toolchain, explicit opt-in
 ```
 
-The local dashboard does not start the worker/proof/Crash Lab processes depicted below the execution boundary. Metadata tools cannot submit an authoritative passing proof; the internal checker's persistence path verifies the current attempt and SHA and records its results.
+The local dashboard does not start the worker/proof/Crash Lab or optional scanner/browser processes depicted below the execution boundary. Metadata tools cannot submit an authoritative passing proof; the internal checker's persistence path verifies the current attempt and SHA and records its results.
 
 | Files | Responsibilities |
 |---|---|
@@ -56,6 +61,8 @@ The local dashboard does not start the worker/proof/Crash Lab processes depicted
 | `agenthq/runner.py`, `supervisor.py` | Explicit Codex launches, pinned bases, worktrees, checkpoints, timeouts and bounded concurrency |
 | `agenthq/proof.py` | Independent, explicitly authorized local check execution on the recorded commit |
 | `agenthq/crash_lab.py`, `crash_report.py` | Pinned producer/consumer materialization, bounded Python checks, structured results and offline report rendering |
+| `agenthq/security_gate.py`, `toolchain/visual-proof.cjs` | Optional scoped scanner observations and real browser proof, independent of the HQ database; explicitly authorized local execution |
+| `toolchain/mcp-pins.json`, `demo/mcp_smoke.py` | Reviewed optional tool pins and separate manually invoked local MCP handshake/browser interaction smoke |
 | `agenthq/codex_install.py`, `codex_mcp.py`, `mcp_server.py`, `hooks/` | Managed install, local stdio MCP, packaged Codex lifecycle hooks |
 | `agenthq/server.py`, `dashboard_catalog.py`, `dashboard/` | Loopback HTTP dashboard, allowed metadata actions, packaged tool/skill inventory and recorded historical report |
 | `skills/` | Bundled guidance files; not additional host permissions |
@@ -151,6 +158,26 @@ For validation and limits, see the [acceptance matrix](acceptance.md) and [READM
 Crash Lab uses pinned Git blobs from local repositories and fresh temporary copies per probe. It does not install dependencies or generate a fix. Manifest and process limits bound the work and reports distinguish a contractual mismatch from an execution error. An optional compatible producer or migrated consumer must be prepared before the subsequent measurement; the original expected contract remains unchanged.
 
 [Full manifest schema and trust boundary](crash-lab.md) · [Historical source and report](examples/jinja-markupsafe/provenance.json).
+
+## Optional security and visual evidence
+
+```text
+ Pinned Git commit                    Local loopback fixture
+         |                                     |
+  materialized snapshot                explicit visual manifest
+         |                                     |
+  fixed local scanners                Node + installed Playwright
+         |                                     |
+  Gitleaks / Semgrep / OSV             Chromium or WebKit context
+         |                                     |
+  scoped pass/findings/incomplete     screenshots + layout/focus/axe
+         |                                     |
+  sanitized JSON report               JSON + PNG evidence
+```
+
+Security Gate observes the bytes at a pinned commit with three separately installed local scanners. The Semgrep rules are deliberately narrow; OSV reads only the operator-approved offline cache. Its aggregate verdict is incomplete if any required check cannot establish coverage, even when other scanners observed findings. It never grants a release authorization. Visual Proof uses an explicit bounded loopback fixture, reviewed locally installed packages, a fresh browser context and declared measured checks. The actual main document response hash is measured but is not an authenticated Git-commit attestation. Both commands bypass the HQ database and require explicit consent; the browser dashboard does not invoke them.
+
+See the [Security Gate](security-gate.md), [Visual Proof](visual-proof.md), [reviewed scanner setup](scanner-setup.md) and [optional browser MCP toolchain](toolchain-mcp.md). The optional MCP smoke is separately invoked against a synthetic loopback fixture; published pin metadata and successful local interactions do not prove an active MCP connection for the operator's Codex session.
 
 ## Data and trust boundaries
 

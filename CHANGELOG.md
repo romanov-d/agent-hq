@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 — 2026-12-25
+
+- Add optional Security Gate with actual, scoped Gitleaks, Semgrep CE and OSV-Scanner observations against pinned Git snapshots; incomplete scans do not pass.
+- Add Visual Proof for measured layout, keyboard, accessibility and screenshot comparison using local Playwright.
+- Add reviewed optional Playwright and Chrome DevTools MCP smoke tests and explicit manual setup guidance.
+- Add Security Gate and Visual Proof dashboard views with bundled synthetic evidence, plus tool readiness and version details. The dashboard neither installs nor launches scanners or MCP servers.
+
 ## 0.5.0 — 2026-12-25
 
 - Redesign all eleven local dashboard views with responsive navigation, tonal surfaces, original Interlock identity and locally bundled Phosphor Bold icons.

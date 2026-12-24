@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "source": "synthetic-local",
+  "protocol": "2025-11-25",
+  "packages": {
+    "@playwright/mcp": "0.0.88",
+    "chrome-devtools-mcp": "1.17.0",
+    "axe-core": "4.14.1",
+    "playwright": "1.67.0-alpha-2026-12-17",
+    "playwright-core": "1.67.0-alpha-2026-12-17"
+  },
+  "playwright_mcp": {
+    "server_info": {
+      "name": "Playwright",
+      "version": "1.67.0-alpha-2026-12-17"
+    },
+    "tools_listed": 25,
+    "browser_interaction": "pass",
+    "local_resources_only": true
+  },
+  "chrome_devtools_mcp": {
+    "server_info": {
+      "name": "chrome_devtools",
+      "title": "Chrome DevTools MCP server",
+      "version": "1.17.0"
+    },
+    "tools_listed": 38,
+    "browser_interaction": "pass",
+    "local_resources_only": true
+  },
+  "fixture_requests": 2,
+  "model_calls": 0,
+  "axe_core": "installed metadata and lock checked; see Visual Proof for axe execution"
+}

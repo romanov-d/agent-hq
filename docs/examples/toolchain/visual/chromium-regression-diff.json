@@ -1,0 +1,93 @@
+{
+  "schema": 1,
+  "source": "trusted_local_page",
+  "url": "http://127.0.0.1:59596/bad",
+  "manifest_sha256": "b7762d870392a93ea388c21b37986584d3b8070b1e277d4b1973b5a23c7ae422",
+  "browser": {
+    "name": "chromium",
+    "playwright_version": "1.65.1",
+    "version": "159.0.8154.6"
+  },
+  "viewport": {
+    "width": 390,
+    "height": 844,
+    "device_scale_factor": 1,
+    "theme": "light",
+    "reduced_motion": "reduce",
+    "locale": "en-US",
+    "timezone": "UTC"
+  },
+  "checks": {
+    "layout": {
+      "status": "fail",
+      "viewport_width": 390,
+      "scroll_width": 680,
+      "overflow_px": 290
+    },
+    "input_height": {
+      "status": "fail",
+      "threshold": 40,
+      "observed_count": 2,
+      "smallest_height": 24,
+      "too_short_count": 2
+    },
+    "keyboard": {
+      "status": "fail",
+      "key": "Tab",
+      "start_focused": true,
+      "expected_focused": false
+    },
+    "accessibility": {
+      "status": "fail",
+      "version": "4.14.1",
+      "violations": [
+        {
+          "rule": "label",
+          "impact": "critical",
+          "count": 1
+        }
+      ],
+      "incomplete": 0,
+      "passes": 12
+    },
+    "baseline": {
+      "baseline_sha256": "791cf0f315989830126a2e7b22407adcefdca959b3abc4051912929ecaa27abd",
+      "decoder_version": "5.0.0",
+      "before_dimensions": [
+        390,
+        844
+      ],
+      "after_dimensions": [
+        390,
+        844
+      ],
+      "status": "fail",
+      "changed_pixels": 42893,
+      "total_pixels": 329160,
+      "changed_fraction": 0.13031048730100864,
+      "diff": {
+        "file": "diff.png",
+        "sha256": "3bab6f72d51be723ba4205f214f97a44219dcd104ef8d6288f86e3869c2d1b4c"
+      }
+    },
+    "browser_errors": {
+      "status": "pass",
+      "requests": 1,
+      "blocked": 0,
+      "failed_requests": 0,
+      "http_errors": 0,
+      "console_errors": 0,
+      "page_errors": 0,
+      "dialogs": 0,
+      "downloads": 0,
+      "popups": 0
+    }
+  },
+  "status": "fail",
+  "document_sha256": "61f1d9bb2b0005f5934e402a54de90d6315a7ff3c15510a8573c5d419bce07bb",
+  "screenshot": {
+    "file": "actual.png",
+    "sha256": "f3d1a9634ac47dd3feb3d7b0a90a04fc086e33a0514b136f43c6ef92a7fef874",
+    "bytes": 21459
+  }
+}

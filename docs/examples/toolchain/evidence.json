@@ -1,0 +1,147 @@
+{
+  "schema": 1,
+  "source": "bundled synthetic example",
+  "security": {
+    "before": {
+      "status": "findings",
+      "known_findings": 12,
+      "source_sha": "7588a4dc9dfee777906d25c560176f269be3928c",
+      "scanners": [
+        {
+          "name": "gitleaks",
+          "version": "8.30.1",
+          "status": "findings",
+          "findings": 1
+        },
+        {
+          "name": "semgrep",
+          "version": "1.187.0",
+          "status": "findings",
+          "findings": 1
+        },
+        {
+          "name": "osv-scanner",
+          "version": "2.7.1",
+          "status": "findings",
+          "findings": 10
+        }
+      ]
+    },
+    "intermediate": {
+      "status": "findings",
+      "known_findings": 2,
+      "source_sha": "09bae15d7677345ca8204ade915baeed7d134677",
+      "scanners": [
+        {
+          "name": "gitleaks",
+          "version": "8.30.1",
+          "status": "pass",
+          "findings": 0
+        },
+        {
+          "name": "semgrep",
+          "version": "1.187.0",
+          "status": "pass",
+          "findings": 0
+        },
+        {
+          "name": "osv-scanner",
+          "version": "2.7.1",
+          "status": "findings",
+          "findings": 2
+        }
+      ]
+    },
+    "after": {
+      "status": "pass",
+      "known_findings": 0,
+      "source_sha": "31dd5ce5f0a5641c4d297365140dfb5acea51693",
+      "scanners": [
+        {
+          "name": "gitleaks",
+          "version": "8.30.1",
+          "status": "pass",
+          "findings": 0
+        },
+        {
+          "name": "semgrep",
+          "version": "1.187.0",
+          "status": "pass",
+          "findings": 0
+        },
+        {
+          "name": "osv-scanner",
+          "version": "2.7.1",
+          "status": "pass",
+          "findings": 0
+        }
+      ]
+    }
+  },
+  "visual": {
+    "browsers": [
+      {
+        "name": "chromium",
+        "version": "159.0.8154.6",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "before": {
+          "status": "fail",
+          "overflow_px": 290,
+          "input_height": 24,
+          "keyboard": "fail",
+          "axe": "fail"
+        },
+        "after": {
+          "status": "pass",
+          "overflow_px": 0,
+          "input_height": 44,
+          "keyboard": "pass",
+          "axe": "pass"
+        },
+        "changed_pixels": 42893,
+        "repeat_pixels": 0
+      },
+      {
+        "name": "webkit",
+        "version": "27.2",
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "before": {
+          "status": "fail",
+          "overflow_px": 290,
+          "input_height": 24,
+          "keyboard": "fail",
+          "axe": "fail"
+        },
+        "after": {
+          "status": "pass",
+          "overflow_px": 0,
+          "input_height": 44,
+          "keyboard": "pass",
+          "axe": "pass"
+        },
+        "changed_pixels": 42934,
+        "repeat_pixels": 0
+      }
+    ]
+  },
+  "mcp": {
+    "protocol": "2025-11-25",
+    "playwright_mcp": {
+      "version": "0.0.88",
+      "tools_listed": 25,
+      "browser_interaction": "pass"
+    },
+    "chrome_devtools_mcp": {
+      "version": "1.17.0",
+      "tools_listed": 38,
+      "browser_interaction": "pass"
+    },
+    "model_calls": 0
+  }
+}

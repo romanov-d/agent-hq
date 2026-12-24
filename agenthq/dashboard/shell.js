@@ -2,7 +2,7 @@
 /* ---------- state ---------- */
 const NAV_GROUPS=[
   ['Workspace',[['Overview','house'],['Missions','target'],['Projects','folder'],['Tasks','list-checks'],['Agents','robot'],['Journal','notebook']]],
-  ['Tools',[['Crash Lab','bug'],['Capabilities','squares-four'],['Skills','books'],['Access','shield-check']]],
+  ['Tools',[['Crash Lab','bug'],['Security Gate','shield-check'],['Visual Proof','check'],['Capabilities','squares-four'],['Skills','books'],['Access','shield-check']]],
   ['Business',[['Clients','users']]]
 ];
 const VIEWS=NAV_GROUPS.flatMap(([,items])=>items.map(([name])=>name));
@@ -97,6 +97,8 @@ function render(){
   setHash(true);localStorage.setItem('agent-hq.view',view);updateNav();
   const pages={Missions,Overview,Projects,Tasks,Clients,Agents,Journal,
     'Crash Lab':typeof CrashLab==='function'?CrashLab:null,
+    'Security Gate':typeof SecurityGate==='function'?SecurityGate:null,
+    'Visual Proof':typeof VisualProof==='function'?VisualProof:null,
     Capabilities:typeof Capabilities==='function'?Capabilities:null,
     Skills:typeof Skills==='function'?Skills:null,
     Access:typeof Access==='function'?Access:null};

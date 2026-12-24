@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "source": "trusted_local_page",
+  "url": "http://127.0.0.1:59596/good",
+  "manifest_sha256": "2b1bab1cd3998ec0bce6e5dd25aed7cea8e566e3d5abfb14512de659f91bc85c",
+  "browser": {
+    "name": "chromium",
+    "playwright_version": "1.65.1",
+    "version": "159.0.8154.6"
+  },
+  "viewport": {
+    "width": 390,
+    "height": 844,
+    "device_scale_factor": 1,
+    "theme": "light",
+    "reduced_motion": "reduce",
+    "locale": "en-US",
+    "timezone": "UTC"
+  },
+  "checks": {
+    "layout": {
+      "status": "pass",
+      "viewport_width": 390,
+      "scroll_width": 390,
+      "overflow_px": 0
+    },
+    "input_height": {
+      "status": "pass",
+      "threshold": 40,
+      "observed_count": 2,
+      "smallest_height": 44,
+      "too_short_count": 0
+    },
+    "keyboard": {
+      "status": "pass",
+      "key": "Tab",
+      "start_focused": true,
+      "expected_focused": true
+    },
+    "accessibility": {
+      "status": "pass",
+      "version": "4.14.1",
+      "violations": [],
+      "incomplete": 0,
+      "passes": 12
+    },
+    "baseline": {
+      "status": "not_requested"
+    },
+    "browser_errors": {
+      "status": "pass",
+      "requests": 1,
+      "blocked": 0,
+      "failed_requests": 0,
+      "http_errors": 0,
+      "console_errors": 0,
+      "page_errors": 0,
+      "dialogs": 0,
+      "downloads": 0,
+      "popups": 0
+    }
+  },
+  "status": "pass",
+  "document_sha256": "fcf7459a7d006da3f560b2e7c96a95c77a8eae3e23d51338e5b3692e3b2297bd",
+  "screenshot": {
+    "file": "actual.png",
+    "sha256": "791cf0f315989830126a2e7b22407adcefdca959b3abc4051912929ecaa27abd",
+    "bytes": 22200
+  }
+}
