@@ -41,7 +41,7 @@ def dashboard_missions(conn):
     attempts = []
     for row in snapshot["attempts"]:
         item = pick(row, "id", "mission_id", "task_id", "owner", "status", "checkpoint_sha",
-                    "lease_expires_at", "lease_expired")
+                    "lease_expires_at", "lease_expired", "created_at")
         # No private absolute paths or session ids in the dashboard payload.
         item["worktree_name"] = os.path.basename((row.get("worktree") or "").rstrip("/"))
         attempts.append(item)
@@ -52,7 +52,7 @@ def dashboard_missions(conn):
         for result in row.get("results", []):
             details = pick(result, "exit_code", "duration_ms", "timed_out", "output_truncated")
             argv = result.get("argv") or []
-            details["label"] = {"git": "Git check", "python3": "Python check", "python": "Python check"
+            details["label"] = {"git": "Git check", "python3": "Python check", "python": "Python check", "node": "Node tests"
                                 }.get(argv[0] if argv else "", "Check")
             item["results"].append(details)
         evidence.append(item)
@@ -71,6 +71,7 @@ def dashboard_missions(conn):
                      for r in snapshot["missions"]],
         "tasks": tasks, "attempts": attempts, "evidence": evidence,
         "events": events,
+        "observed_at": time.time(),
     }
 
 

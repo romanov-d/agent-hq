@@ -158,7 +158,7 @@ header{background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:b
 .mc .metric,.mc .box{background:var(--panel);border:1px solid var(--line);border-radius:12px}
 .mc .metric{padding:12px 15px}
 .mc .metric b{display:block;font:600 24px var(--mono);letter-spacing:-.07em;margin-top:3px}
-.mc .mcols{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-areas:"queue inspector" "history inspector";grid-template-rows:auto 1fr;gap:14px;align-items:start}.mc .mqueue{grid-area:queue}.mc .inspector{grid-area:inspector}.mc .timeline{grid-area:history}
+.mc .workers{margin-bottom:14px;scroll-margin-top:78px}.mc .workers .sectionhead{margin-bottom:8px}.mc .workergrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:8px}.mc .worker{border:1px solid var(--line);border-radius:8px;padding:10px;text-align:left;background:var(--panel-2);overflow-wrap:anywhere;display:flex;flex-direction:column;gap:6px}.mc .worker:hover,.mc .worker[aria-pressed="true"]{border-color:var(--teal-line);background:var(--teal-bg)}.mc .worker .who{font-weight:620}.mc .worker .worker-task{font-size:13px;font-weight:550}.mc .worker .small{font-size:11px}.mc .workers .empty{padding:9px 0}.mc .mcols{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-areas:"queue inspector" "history inspector";grid-template-rows:auto 1fr;gap:14px;align-items:start}.mc .mqueue{grid-area:queue}.mc .inspector{grid-area:inspector}.mc .timeline{grid-area:history}
 .mc .box{padding:16px}
 .mc .sectionhead{margin-bottom:13px}
 .mc .queue{display:grid;gap:5px}
@@ -319,6 +319,27 @@ function taskInspector(t, attempts, proofs){
     +'<div class="chunk"><div class="rowhead"><span class="label">Verification evidence</span><span class="small muted">'+(t.check_count||0)+' configured checks</span></div>'
     +(proofRows||noRows(current&&current.checkpoint_sha?'Checkpoint saved. No check result has been recorded.':'No evidence yet. A checkpoint alone is not proof.'))+'</div>';
 }
+const elapsedSince=(observed,started)=>{
+  if(!Number.isFinite(observed)||!Number.isFinite(started)||observed<started)return '';
+  const n=Math.floor(observed-started);
+  return n<60?n+'s':n<3600?Math.floor(n/60)+'m '+n%60+'s':Math.floor(n/3600)+'h '+Math.floor(n%3600/60)+'m';
+};
+function workerClaims(tasks, attempts, observed, selected){
+  const current=new Map(tasks.filter(t=>t.status==='running').map(t=>[t.id,t]));
+  // A worker name isn't an identity or a concurrency limit. Show each actual
+  // current claim exactly once; expired claims remain visible until fenced.
+  const claims=attempts.filter(a=>a.status==='running'&&current.get(a.task_id)?.current_attempt_id===a.id).sort(byIdDesc);
+  const expired=claims.filter(a=>effectiveStatus(a)==='expired').length;
+  return '<section class="box workers" aria-label="Worker claims"><div class="sectionhead"><h2>Worker claims</h2><span class="small muted">'+(claims.length-expired)+' valid lease'+(claims.length-expired===1?'':'s')+' · '+expired+' expired</span></div>'
+    +(claims.length?'<div class="workergrid">'+claims.map(a=>{
+      const task=current.get(a.task_id), age=elapsedSince(observed,a.created_at);
+      const lease=a.lease_expires_at?esc(stamp(a.lease_expires_at)):'Unknown';
+      return '<button class="worker" data-worker-task="'+mid(task.id)+'" aria-pressed="'+Boolean(selected(task.id))+'"><div class="rowhead"><span class="who">'+esc(a.owner||'Unassigned owner')+'</span>'+mtStatus(effectiveStatus(a))+'</div>'
+      +'<span class="worker-task">'+esc(task.title)+'</span><span class="small muted num">Task #'+mid(task.id)+' · Attempt '+Number(task.attempt_count||0)+' · #'+mid(a.id)+'</span>'
+      +'<span class="small muted">Lease '+(effectiveStatus(a)==='expired'?'expired at ':'until ')+lease+(age?' · '+esc(age)+' since claim':'')+'</span></button>';
+    }).join('')+'</div>':noRows('No current worker claims. Queued work has not been claimed, or all attempts have ended.'))
+    +'<div class="small muted" style="margin-top:8px">From the local ledger. A valid lease is not proof that a process is alive.</div></section>';
+}
 function Missions(){
   const data=S.mission_control;
   const missions=data&&data.missions||[];
@@ -352,19 +373,20 @@ function Missions(){
   const events=(showEvents?history:history.slice(0,7)).map(e=>'<li class="event"><i class="ball"></i><b>'+esc(String(e.kind||'Event').replace(/[._-]/g,' '))+(e.status?' · '+esc(MSTATUS[e.status]||''):typeof e.passed==='boolean'?(e.passed?' · passed':' · failed'):'')+'</b><span class="evtask muted">'+(mid(e.task_id)?'Task #'+mid(e.task_id):'Mission')+(mid(e.attempt_id)?' · attempt #'+mid(e.attempt_id):'')+'</span><time>'+esc(stamp(e.created_at))+'</time></li>').join('');
   const timeline='<section class="box timeline"><div class="sectionhead"><h2>Activity timeline</h2><span class="small muted">Newest first · '+history.length+' events</span></div>'
     +(events?'<ol>'+events+'</ol>':noRows('No events recorded.'))+(history.length>7?'<button class="btn" data-all-events>'+(showEvents?'Show fewer':'Show all events')+'</button>':'')+'</section>';
-  return '<section class="mc">'+head+hero+cards+columns+timeline+'</div></section>';
+  return '<section class="mc">'+head+hero+cards+workerClaims(tasks,attempts,data.observed_at,selected)+columns+timeline+'</div></section>';
 }
 document.addEventListener('change',e=>{
   if(e.target.id==='mission-switch'){missionChoice=Number(e.target.value);missionTaskChoice=0;showEvents=false;render();$('#mission-switch')?.focus()}
 });
 document.addEventListener('click',async e=>{
-  const el=e.target.closest('[data-mtask],[data-requeue],[data-all-events],[data-mission-refresh]');
+  const el=e.target.closest('[data-mtask],[data-worker-task],[data-requeue],[data-all-events],[data-mission-refresh]');
   if(!el)return;
-  if(el.hasAttribute('data-mtask')){
-    missionTaskChoice=Number(el.dataset.mtask);render();
+  if(el.hasAttribute('data-mtask')||el.hasAttribute('data-worker-task')){
+    const fromWorker=el.hasAttribute('data-worker-task');
+    missionTaskChoice=Number(el.dataset.mtask||el.dataset.workerTask);render();
     const inspector=$('#mission-inspector');
     if(matchMedia('(max-width:850px)').matches&&inspector){inspector.setAttribute('tabindex','-1');inspector.focus();inspector.scrollIntoView({block:'start'})}
-    else document.querySelector('[data-mtask="'+missionTaskChoice+'"]')?.focus({preventScroll:true});
+    else document.querySelector('['+(fromWorker?'data-worker-task':'data-mtask')+'="'+missionTaskChoice+'"]')?.focus({preventScroll:true});
   }else if(el.hasAttribute('data-requeue')){
     if(requeuePending)return;
     const id=Number(el.dataset.requeue), t=S.mission_control.tasks.find(t=>t.id===id);
@@ -550,7 +572,7 @@ function projectDrawer(){
     +'<div class="ch"><h2>Open tasks</h2><button class="btn sm" onclick="F.project=\''+p.id+'\';view=\'Tasks\';closeDrawer();render()">Open board</button></div>'
     +'<div class="list">'+(ts.filter(isOpen).filter(t=>!t.parent_id).map(taskRow).join('')||'<div class="empty">No open tasks.</div>')+'</div>'
     +'<div class="ch" style="margin-top:18px"><h2>Journal</h2></div>'+(ent.map(entryHtml).join('')||'<div class="empty">No entries.</div>')
-    +'<div style="margin-top:22px"><button class="btn sm" onclick="if(confirm(\'Remove this project from Agent HQ? Tasks stay, the folder will not be auto-added again.\'))act({action:\'project_forget\',id:'+p.id+'},\'Removed\').then(closeDrawer)">Remove from Agent HQ</button></div>';
+    +((S.mission_control?.missions||[]).some(m=>m.project_id===p.id)?'<div class="small muted" style="margin-top:22px">Mission history is protected. Choose Archived above to hide this project without losing checkpoints or evidence.</div>':'<div style="margin-top:22px"><button class="btn sm" onclick="if(confirm(\'Remove this project from Agent HQ? Tasks stay, the folder will not be auto-added again.\'))act({action:\'project_forget\',id:'+p.id+'},\'Removed\').then(closeDrawer)">Remove from Agent HQ</button></div>');
 }
 
 /* ---------- clients ---------- */

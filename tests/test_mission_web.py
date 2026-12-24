@@ -1,5 +1,7 @@
 """Loopback HTTP contract using only synthetic mission data."""
 import http.client
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 import json
 import os
 import tempfile
@@ -115,6 +117,32 @@ class MissionWeb(unittest.TestCase):
         self.assertFalse(snap["attempts"][0]["lease_expired"])
         self.assertFalse(mission.heartbeat(self.conn, tid, lease["lease_token"]))
         self.assertEqual([e["kind"] for e in snap["events"][-2:]], ["lease_expired", "requeued"])
+
+    def test_concurrent_worker_claims_have_exact_metadata_and_no_tokens(self):
+        tids = {mission.add_task(self.conn, self.mid, "Claim " + str(i))["id"] for i in range(2)}
+        barrier = threading.Barrier(2)
+        def claim(i):
+            with closing(core.connect()) as conn:
+                barrier.wait(timeout=3)
+                return mission.claim_next(conn, self.mid, "Worker " + str(i))
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            jobs = list(pool.map(claim, range(2)))
+        self.assertEqual({job["task_id"] for job in jobs}, tids)
+        expired = mission.add_task(self.conn, self.mid, "Expired worker")["id"]
+        lease = mission.claim_next(self.conn, self.mid, "Expired", lease_seconds=.01)
+        time.sleep(.025)
+        snap = self.call()[2]["mission_control"]
+        attempts = snap["attempts"]
+        self.assertEqual(len(attempts), 3)
+        self.assertEqual({a["task_id"] for a in attempts if a["lease_expired"]}, {expired})
+        self.assertEqual({a["task_id"] for a in attempts if not a["lease_expired"]}, tids)
+        self.assertTrue(all(a["created_at"] <= snap["observed_at"] for a in attempts))
+        for job in [lease, *jobs]:
+            self.assertNotIn(job["lease_token"], json.dumps(snap))
+        self.assertEqual(self.action({"action": "mission_requeue", "task_id": expired}), 200)
+        snap = self.call()[2]["mission_control"]
+        self.assertEqual({a["task_id"] for a in snap["attempts"] if a["status"] == "running"}, tids)
+        self.assertEqual(len(snap["attempts"]), 3)
 
     def test_state_never_scans_historical_transcripts(self):
         with mock.patch.dict(os.environ, {"AGENTHQ_TRANSCRIPTS": "irrelevant/*"}):

@@ -5,6 +5,7 @@ Requires Playwright and its Chromium (or set AGENTHQ_BROWSER to a compatible bin
 Writes only to a new output directory. Does not read the user's projects or credentials.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import tempfile
@@ -32,17 +33,28 @@ def render(directory):
             with closing(core.connect()) as conn:
                 mid = mission.snapshot(conn)["missions"][0]["id"]
                 # Label the additional synthetic queue exercise; no fake check evidence.
-                interrupted = mission.add_task(conn, mid, "Exercise explicit recovery")["id"]
-                lease = mission.claim_next(conn, mid, "fixture-operator", lease_seconds=.01)
-                assert lease["task_id"] == interrupted
-                time.sleep(.025)  # expired lease without a terminal worker event
                 projectile = mission.snapshot(conn)["missions"][0]["project_id"]
-                mission.add_task(conn, mid, "Review the release notes", depends_on=[interrupted])
+                independent = {mission.add_task(conn, mid, task)["id"]
+                               for task in ("Run compatibility checks", "Inspect packaging")}
                 conn.execute("INSERT INTO sessions(project_id,session_id,cwd,started_at,ended_at,provider)"
                              " VALUES(?,?,?,?,?,?)",
                              (projectile, "history", str(base / "example"),
                               "2025-01-01 10:00:00", "2025-01-01 11:00:00", "legacy-provider"))
                 conn.commit()
+            barrier = threading.Barrier(2)
+            def claim(name):
+                with closing(core.connect()) as conn:
+                    barrier.wait(timeout=5)
+                    return mission.claim_next(conn, mid, name, lease_seconds=600)
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                jobs = list(pool.map(claim, ["fixture-packaging", "fixture-checks"]))
+            assert {job["task_id"] for job in jobs} == independent
+            with closing(core.connect()) as conn:
+                interrupted = mission.add_task(conn, mid, "Exercise explicit recovery")["id"]
+                lease = mission.claim_next(conn, mid, "fixture-operator", lease_seconds=.01)
+                assert lease["task_id"] == interrupted
+                mission.add_task(conn, mid, "Review the release notes", depends_on=[interrupted])
+                time.sleep(.025)  # expired lease without a terminal worker event
             httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
             thread = threading.Thread(target=httpd.serve_forever, daemon=True)
             thread.start()
@@ -60,7 +72,10 @@ def render(directory):
                             page.on("pageerror", lambda exc: errors.append(str(exc)))
                             page.goto(url)
                             page.get_by_role("heading", name="Mission control").wait_for()
-                            assert page.get_by_text("1 of 3 verified").count() == 1
+                            assert page.get_by_text("1 of 5 verified").count() == 1
+                            claims = page.get_by_role("region", name="Worker claims")
+                            assert claims.get_by_role("button").count() == 3
+                            assert claims.get_by_text("2 valid leases · 1 expired", exact=True).count() == 1
                             page.get_by_role("button", name="Correct the counter").click()
                             assert page.get_by_text("Checks passed", exact=True).count() == 1
                             assert page.get_by_text("Checks failed", exact=True).count() == 1
@@ -72,19 +87,23 @@ def render(directory):
                                 page.get_by_role("button", name="Show all events").click()
                                 assert page.get_by_role("button", name="Show fewer").count() == 1
                                 page.get_by_role("button", name="Show fewer").click()
-                                page.get_by_role("button", name="Exercise explicit recovery").click()
+                                page.evaluate("window.scrollTo(0,0)")
+                                claims.screenshot(path=str(directory / "mission-workers.png"))
+                                claims.locator('[data-worker-task="%s"]' % interrupted).click()
                                 assert page.get_by_role("button", name="Requeue task").count() == 1
                                 assert page.locator("#mission-inspector").get_by_text("Lease expired", exact=True).count() == 2
                                 page.screenshot(path=str(directory / "mission-recovery.png"), full_page=True)
                                 # Requeue in the last viewport, after proving expiry visible in all widths.
-                                initial_attempt_count = page.get_by_role("button", name="Exercise explicit recovery").inner_text()
+                                initial_attempt_count = page.locator('[data-mtask="%s"]' % interrupted).inner_text()
                                 assert "1/3 attempts" in initial_attempt_count
                                 page.once("dialog", lambda dialog: dialog.accept())
                                 page.get_by_role("button", name="Requeue task").click()
-                                page.get_by_role("button", name="Exercise explicit recovery").filter(
+                                page.locator('[data-mtask="%s"]' % interrupted).filter(
                                     has_text="Queued").wait_for()
+                                assert page.get_by_role("region", name="Worker claims").get_by_role("button").count() == 2
+                                assert page.get_by_role("region", name="Worker claims").get_by_text("2 valid leases · 0 expired").count() == 1
                             else:
-                                expired = page.get_by_role("button", name="Exercise explicit recovery")
+                                expired = page.locator('[data-mtask="%s"]' % interrupted)
                                 assert "Lease expired" in expired.inner_text()
                                 expired.click()
                                 assert page.get_by_role("button", name="Requeue task").count() == 1
@@ -99,6 +118,16 @@ def render(directory):
                                     assert "legacy-provider" not in page.locator("#app").inner_text()
                                     assert page.get_by_role("button", name="Codex (0)").count() == 1
                             page.close()
+                        with closing(core.connect()) as conn:
+                            mission.create_mission(conn, projectile, "Fresh unclaimed mission")
+                        page = browser.new_page(viewport={"width": 390, "height": 844}, color_scheme="dark")
+                        page.on("pageerror", lambda exc: errors.append(str(exc)))
+                        page.goto(url)
+                        page.get_by_role("heading", name="Fresh unclaimed mission").wait_for()
+                        assert page.get_by_text("No current worker claims.", exact=False).count() == 1
+                        assert page.get_by_text("0 valid leases · 0 expired", exact=True).count() == 1
+                        assert page.locator("[data-worker-task]").count() == 0
+                        page.close()
                         if errors:
                             raise RuntimeError("Browser errors: " + "; ".join(errors))
                     finally:
@@ -114,5 +143,5 @@ def render(directory):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output_directory", type=Path, help="new directory for three PNGs")
+    parser.add_argument("output_directory", type=Path, help="new directory for four PNGs")
     render(parser.parse_args().output_directory)
