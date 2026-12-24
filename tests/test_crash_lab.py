@@ -161,11 +161,14 @@ class CrashLabTests(unittest.TestCase):
         page = self.root / "result.html"
         cli = Path(__file__).resolve().parents[1] / "bin" / "agent-hq"
         env = dict(os.environ, AGENTHQ_DB=str(db), HOME=str(self.root))
-        args = [sys.executable, "-B", str(cli), "crash-lab", "run", str(self.manifest_path),
+        # Popen's umask keyword was only added in Python 3.9. Change the mask
+        # in a private child and exec the CLI, without altering the test process.
+        child = "import os, sys; os.umask(0); os.execv(sys.executable, [sys.executable, '-B', *sys.argv[1:]])"
+        args = [sys.executable, "-B", "-c", child, str(cli), "crash-lab", "run", str(self.manifest_path),
                 "--report", str(output), "--html", str(page)]
         def cli_run(*extra):
             return subprocess.run(args + list(extra), env=env, cwd=str(self.root), text=True,
-                                  capture_output=True, timeout=30, umask=0)
+                                  capture_output=True, timeout=30)
         refusal = cli_run()
         self.assertEqual(refusal.returncode, 2)
         self.assertFalse(output.exists())
