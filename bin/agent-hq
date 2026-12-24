@@ -577,7 +577,7 @@ def cmd_doctor(conn, args):
 
 def main():
     ap = argparse.ArgumentParser(prog="agent-hq", description="Agent HQ: memory and task tracking "
-                                 "for Codex projects.")
+                                 "for coding-agent projects.")
     ap.add_argument("-p", "--project", help="project slug or id (default: current folder)")
     ap.add_argument("--actor", help="who writes: me, codex or an agent name")
     sub = ap.add_subparsers(dest="cmd")

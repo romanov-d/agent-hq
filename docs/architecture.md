@@ -1,13 +1,13 @@
 # Architecture
 
-Agent HQ's core execution paths share an operator-controlled local CLI, not an agent's promise or the browser's privileges. Mission coordination persists in SQLite; Crash Lab emits independent JSON and HTML evidence. Neither execution path selects a model provider or creates a hosted account.
+Agent HQ's core execution paths share an operator-controlled local CLI, not an agent's promise or the browser's privileges. Mission coordination persists in SQLite; Crash Lab emits independent JSON and HTML evidence. Neither the ledger nor the proof tooling chooses a model provider or creates a hosted account. The native worker launch currently invokes the operator’s separately configured Codex CLI.
 
 ## Component map
 
 ```text
                   +------------------------------+
-                  |      Codex session            |
-                  |  project-scoped guidance      |
+                  |    Coding agent session       |
+                  | native adapter: Codex today   |
                   +-------+------------------+----+
                           |                  |
                   lifecycle hooks         stdio MCP
@@ -67,6 +67,10 @@ The local dashboard does not start the worker/proof/Crash Lab or optional scanne
 | `agenthq/server.py`, `dashboard_catalog.py`, `dashboard/` | Loopback HTTP dashboard, allowed metadata actions, packaged tool/skill inventory and recorded historical report |
 | `skills/` | Bundled guidance files; not additional host permissions |
 | `demo/`, `tests/` | Synthetic execution fixtures, historical source reproduction and regression checks |
+
+## Agent integration boundary
+
+The local ledger, dashboard, mission records, exact-commit proof runner, Crash Lab, Security Gate and Visual Proof are agent-independent. They operate on explicit project paths, Git revisions and local tools. The stdio MCP server exposes project-scoped tools using the MCP protocol, but protocol availability is not evidence that every MCP client has been tested. Its current MCP actor attribution is Codex-specific, so manual connection from another client is not verified support. Only Codex CLI currently has managed installation, lifecycle hooks and a native supervised worker launch. Other coding agents can use the operator CLI and independent verification workflows; native adapters and client-specific setup are not implemented or validated.
 
 ## Codex integration
 

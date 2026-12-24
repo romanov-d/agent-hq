@@ -4,11 +4,11 @@
 
 **Keep the work. Prove what ships.**
 
-Agent HQ is a local control plane for Codex. It makes two difficult parts of agent-assisted development inspectable: continuing interrupted coding work from committed checkpoints, and checking whether a new library or API revision actually works with its downstream consumers.
+Agent HQ is an open-source, local-first control plane for coding agents. It makes two difficult parts of agent-assisted development inspectable: continuing interrupted coding work from committed checkpoints, and checking whether a new library or API revision actually works with its downstream consumers.
 
-It runs on your machine, in your Git repositories, with your Codex CLI. The local dashboard and core demos require no hosted HQ account or model API key. An optional toolchain adds exercised local security scanners, browser checks and reviewed browser MCP integration.
+It runs on your machine and in your Git repositories. The local dashboard, project ledger, verification tools and core demos require no hosted HQ account or model API key. Codex CLI is the currently implemented native worker and lifecycle integration; the underlying evidence workflows are independent of the coding agent. An optional toolchain adds exercised local security scanners, browser checks and reviewed browser MCP integration.
 
-[Quickstart](#try-it-without-an-account) · [Connect Codex](#connect-your-own-codex-cli) · [Run a mission](#run-a-mission) · [Crash Lab](#rehearse-a-breaking-release) · [Security & visual checks](#check-security-and-ui-with-real-tools) · [Dashboard gallery](docs/dashboard.md) · [Architecture](docs/architecture.md)
+[Quickstart](#try-it-without-an-account) · [Agent support](#agent-support) · [Connect an agent](#connect-your-own-codex-cli) · [Run a mission](#run-a-mission) · [Crash Lab](#rehearse-a-breaking-release) · [Security & visual checks](#check-security-and-ui-with-real-tools) · [Dashboard gallery](docs/dashboard.md) · [Architecture](docs/architecture.md)
 
 ![Agent HQ overview: a local view of missions, project activity and recorded work](docs/img/dashboard-overview.png)
 
@@ -54,8 +54,8 @@ Open [http://127.0.0.1:7788](http://127.0.0.1:7788). For the interruption/recove
 ```text
                       YOUR MACHINE
     +----------------------+  +----------------------+
-    | Codex session        |  | Developer terminal   |
-    | Project + skills     |  | agent-hq CLI         |
+    | Coding agent session |  | Developer terminal   |
+    | Codex adapter + skills|  | agent-hq CLI         |
     +----+-------------+---+  +-----------+----------+
          |             |                  |
       lifecycle    scoped MCP      project operations
@@ -81,7 +81,8 @@ Open [http://127.0.0.1:7788](http://127.0.0.1:7788). For the interruption/recove
 
     EXPLICIT CLI EXECUTION (separate from dashboard controls)
 
-    mission run / supervise  ---> Codex + isolated Git worktrees
+    mission run / supervise  ---> native worker (currently Codex CLI)
+                              ---> isolated Git worktrees
     mission verify           ---> exact-commit check runner
     crash-lab run            ---> pinned snapshots + probes
                              ---> JSON / standalone HTML report
@@ -102,6 +103,20 @@ Mission launches and independent verification are operator-authorized CLI operat
 | [Eight bundled skills](#skills) | Workflow guidance from task planning and debugging through review, security and release rehearsal |
 
 See the [component architecture and execution boundaries](docs/architecture.md) for the module-level map.
+
+## Agent support
+
+Agent HQ separates project state and verification from the agent that writes the code. Native execution support is deliberately narrower than that architecture.
+
+| Workflow | Support today |
+|---|---|
+| Local project ledger, tasks, journal, mission records, dashboard | Independent of the model or agent; use the local CLI |
+| Crash Lab, exact-commit check runner, Security Gate and Visual Proof | Independent local tooling; no model account required |
+| Codex CLI | Native worker launches, lifecycle hooks, installation, scoped MCP tools and isolated worktrees |
+| Other MCP-capable coding agents (for example Claude Code, Cursor or OpenCode) | The local stdio server exposes documented MCP tools. These clients have not been tested; the current integration records MCP actors as Codex. There are no native hooks or supervised workers for them |
+| Other command-line agents | No native execution adapter yet; use the local CLI and verification tooling separately |
+
+The dashboard does not connect to a model provider or grant a model subscription. Future adapters should preserve explicit execution authorization, isolated worktrees, checkpoints, and exact-commit verification.
 
 ## Connect your own Codex CLI
 
@@ -292,11 +307,11 @@ python3 demo/mcp_smoke.py --prefix /path/to/reviewed/npm-prefix \
   --chrome /path/to/existing/chrome --allow-execute
 ```
 
-Installing Agent HQ does not register these MCPs, download packages, use an existing personal browser profile or invoke a model. After reviewing the setup and successful smoke, the operator may manually configure the desired servers in Codex. The local dashboard shows packaged definitions, local evidence and recorded synthetic runs, never live connected permission or automatic remote execution.
+Installing Agent HQ does not register these MCPs, download packages, use an existing personal browser profile or invoke a model. After reviewing the setup and successful smoke, the operator may manually configure the desired servers in a compatible MCP client; the documented example targets Codex. The local dashboard shows packaged definitions, local evidence and recorded synthetic runs, never live connected permission or automatic remote execution.
 
 ## Skills
 
-Agent HQ ships eight reusable workflow instructions. The Skills page displays the bundled text; reading it does not activate a skill or establish that a model followed it. Use the relevant skill in your Codex environment.
+Agent HQ ships eight reusable workflow instructions. The Skills page displays the bundled text; reading it does not activate a skill or establish that a model followed it. Use the relevant skill with your coding agent. Native managed installation currently targets Codex.
 
 | Skill | When to use |
 |---|---|
