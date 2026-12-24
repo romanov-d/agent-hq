@@ -26,7 +26,9 @@ AGENTHQ_DB="$DEMO_DIR/missions.db" bin/agent-hq ui
 
 ![Three attempts for the counter task: interrupted, failed proof, verified](docs/img/mission-dark.png)
 
-Actual local dashboard, fictional project and workers. For the screenshots, two queue items were added to the single-task demo to show pending work. [Mobile/light mode](docs/img/mission-light.png) · [Recovery inspector](docs/img/mission-recovery.png)
+Actual local dashboard, fictional project and workers. The capture adds synthetic queue items to the single-task demo: two workers have valid leases and one lease has expired. A lease is not proof that its process is alive.
+
+[Mobile/light mode](docs/img/mission-light.png) · [Recovery inspector](docs/img/mission-recovery.png) · [Worker claims](docs/img/mission-workers.png)
 
 ## Connect your own Codex CLI
 
