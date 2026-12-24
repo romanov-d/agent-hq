@@ -110,7 +110,7 @@ def cmd_log(conn, args):
         p = {"id": core.get_task(conn, args.task)["project_id"]}
     p = p or current(conn, args, required=False)
     core.log(conn, args.text, args.kind, p["id"] if p else None, args.task, actor(args),
-             args.session_id or os.environ.get("CLAUDE_SESSION_ID", ""), args.turn_id or "")
+             args.session_id or "", args.turn_id or "")
     print(f"{C['g']}logged{C['r']} [{args.kind}]")
 
 
@@ -231,16 +231,25 @@ def cmd_mission(conn, args):
                                       depends_on=args.depends_on, checks=checks)
         elif cmd == "claim":
             result = mission.claim_next(conn, mid, args.owner, lease_seconds=args.lease_seconds)
+        elif cmd == "expire":
+            result = {"expired": mission.expire_leases(conn, mid)}
         elif cmd == "requeue":
             result = mission.requeue(conn, task_id)
-        elif cmd == "run":
+        elif cmd in ("run", "supervise"):
             if not args.allow_execute:
-                raise ValueError("Review the task and pass --allow-execute to start the local Codex worker.")
+                raise ValueError("Review the task and pass --allow-execute to start local Codex workers.")
             if os.path.realpath(args.project_root) != os.path.realpath(p["path"]):
                 raise ValueError("--project-root must match the selected project's registered path.")
-            from agenthq import runner
-            result = runner.run_next(core.db_path(), mid, args.owner, project_root=args.project_root,
-                                     worktree_root=args.worktree_root, allow_execute=True, timeout=args.timeout)
+            local = {"project_root": args.project_root, "worktree_root": args.worktree_root,
+                     "allow_execute": True, "timeout": args.timeout}
+            if cmd == "run":
+                from agenthq import runner
+                result = runner.run_next(core.db_path(), mid, args.owner, **local)
+            else:
+                from agenthq import supervisor
+                result = supervisor.supervise_mission(core.db_path(), mid, args.owner, workers=args.workers,
+                                                      allow_verify=args.allow_verify,
+                                                      max_launches=args.max_launches, **local)
         elif cmd == "verify":
             if not args.allow_execute:
                 raise ValueError("Review the checkout and required tests before passing --allow-execute.")
@@ -273,6 +282,7 @@ def mission_parsers(sub):
     claim.add_argument("mission_id", type=int)
     claim.add_argument("--owner", required=True)
     claim.add_argument("--lease-seconds", type=int, default=60)
+    ops.add_parser("expire", help="expire abandoned leases, without retrying tasks").add_argument("mission_id", type=int)
     ops.add_parser("requeue").add_argument("task_id", type=int)
     run = ops.add_parser("run", help="claim and run next task in an isolated worktree")
     run.add_argument("mission_id", type=int)
@@ -281,6 +291,17 @@ def mission_parsers(sub):
     run.add_argument("--worktree-root", required=True)
     run.add_argument("--timeout", type=int, default=1800)
     run.add_argument("--allow-execute", action="store_true")
+    supervise = ops.add_parser("supervise", help="supervise up to six local Codex workers without automatic retries")
+    supervise.add_argument("mission_id", type=int)
+    supervise.add_argument("--owner", default=actor(None))
+    supervise.add_argument("--workers", type=int, choices=range(1, 7), default=1)
+    supervise.add_argument("--project-root", required=True)
+    supervise.add_argument("--worktree-root", required=True)
+    supervise.add_argument("--timeout", type=int, default=1800)
+    supervise.add_argument("--max-launches", type=int, default=100)
+    supervise.add_argument("--allow-execute", action="store_true")
+    supervise.add_argument("--allow-verify", action="store_true",
+                           help="authorize execution of stored acceptance checks as well as worker launches")
     verify = ops.add_parser("verify", help="execute locally approved checks on the recorded commit")
     verify.add_argument("task_id", type=int)
     verify.add_argument("--allow-execute", action="store_true")

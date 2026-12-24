@@ -5,6 +5,10 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import contextlib
+import io
+import runpy
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -133,6 +137,19 @@ class MissionSurface(Base):
     def invoke(name, **args):
         return {"jsonrpc": "2.0", "method": "tools/call", "id": 1, "params": {"name": name, "arguments": args}}
 
+    def test_legacy_task_operations_respect_selected_project(self):
+        tid = self.core.add_task(self.conn, "Other task", self.alt["id"])
+        out = self.calls([
+            self.invoke("task_claim", project="shop", id=tid, assignee="outsider"),
+            self.invoke("task_update", project="shop", id=tid, status="done"),
+            self.invoke("log", project="shop", task_id=tid, text="cross project"),
+            self.invoke("task_add", project="shop", parent_id=tid, title="cross project"),
+            self.invoke("task_list", project="shop", all_projects=True),
+            self.invoke("task_update", id=tid, status="done"),
+        ], pin=False)
+        self.assertTrue(all(r["isError"] for r in out))
+        self.assertEqual(self.core.get_task(self.conn, tid)["status"], "todo")
+
     def test_actual_stdio_exposes_no_execution_proof_or_filesystem_scan(self):
         result = self.calls([{"jsonrpc": "2.0", "id": 3, "method": "tools/list"},
                              self.invoke("mission_verify", task_id=1), self.invoke("import_projects", add=True)])
@@ -159,6 +176,50 @@ class MissionSurface(Base):
         self.assertNotEqual(run.returncode, 0)
         self.assertIn("must match", run.stderr)
         self.assertEqual(json.loads(self.cmd("list", mid).stdout)["tasks"][0]["status"], "queued")
+
+    def test_supervisor_requires_consent_and_limits_pool(self):
+        mid = str(json.loads(self.cmd("create", "local mission").stdout)["id"])
+        args = ("supervise", mid, "--project-root", self.repo, "--worktree-root", str(self.other))
+        result = self.cmd(*args, "--workers", "7", "--allow-execute")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("invalid choice", result.stderr)
+        result = self.cmd(*args, "--workers", "6", "--allow-verify")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--allow-execute", result.stderr)
+
+    def test_supervisor_dispatch_passes_two_separate_permissions(self):
+        # Mock only the supervisor at the CLI boundary; actual scheduling tested separately.
+        from unittest.mock import Mock
+        import agenthq
+        mid = str(json.loads(self.cmd("create", "local mission").stdout)["id"])
+        entry = runpy.run_path(os.path.join(ROOT, "bin", "agent-hq"))
+        stub = Mock(return_value={"status": "review"})
+        fake = SimpleNamespace(supervise_mission=stub)
+        args = ["agent-hq", "-p", "shop", "mission", "supervise", mid, "--owner", "operator",
+                "--workers", "6", "--project-root", self.repo, "--worktree-root", str(self.other),
+                "--max-launches", "12", "--timeout", "222", "--allow-execute"]
+        for verify in (False, True):
+            with patch.object(agenthq, "supervisor", fake, create=True):
+                with patch.object(sys, "argv", args + (["--allow-verify"] if verify else [])):
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        entry["main"]()
+            stub.assert_called_with(self.core.db_path(), int(mid), "operator", workers=6,
+                                    project_root=self.repo, worktree_root=str(self.other),
+                                    allow_verify=verify, allow_execute=True, timeout=222, max_launches=12)
+
+    def test_expire_cli_does_not_retry_abandoned_lease(self):
+        mid = str(json.loads(self.cmd("create", "local mission").stdout)["id"])
+        tid = str(json.loads(self.cmd("add", mid, "Check").stdout)["id"])
+        attempt = json.loads(self.cmd("claim", mid, "--owner", "worker-a").stdout)
+        # Drive the clock boundary using a synthetic database fixture, not a sleep.
+        self.conn.execute("UPDATE mission_attempts SET lease_expires_at = 0 WHERE id=?",
+                          (attempt["attempt_id"],))
+        self.conn.commit()
+        self.assertNotEqual(self.cmd("expire", mid, p=self.alt["slug"]).returncode, 0)
+        self.assertEqual(json.loads(self.cmd("expire", mid).stdout), {"expired": 1})
+        self.assertEqual(json.loads(self.cmd("list", mid).stdout)["tasks"][0]["status"], "interrupted")
+        self.assertEqual(json.loads(self.cmd("expire", mid).stdout), {"expired": 0})
+        self.assertEqual(json.loads(self.cmd("requeue", tid).stdout)["status"], "queued")
 
     def test_mission_mcp_rejects_cross_project_and_forged_evidence(self):
         mid = json.loads(self.cmd("create", "local mission").stdout)["id"]

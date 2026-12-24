@@ -103,39 +103,40 @@ class Core(Base):
 
 
 class Hooks(Base):
-    def test_session_start_registers_and_briefs(self):
-        r = self.run_py("hooks/session_start.py", {"cwd": self.repo, "session_id": "s1"})
+    def codex(self, event, sid="s1", **fields):
+        data = {"cwd": self.repo, "session_id": sid, "turn_id": "t1",
+                "hook_event_name": event, **fields}
+        r = self.run_py("hooks/codex.py", data, {"AGENTHQ_CODEX_STOP": "block"})
         self.assertEqual(r.returncode, 0)
-        self.assertIn("Agent HQ was just installed", r.stdout)
-        self.assertIn("Project: shop", r.stdout)
-        r = self.run_py("hooks/session_start.py", {"cwd": self.repo, "session_id": "s2"})
-        self.assertNotIn("just installed", r.stdout)
+        return json.loads(r.stdout)
 
-    def test_prompt_hook_fires_only_on_tasks(self):
-        r = self.run_py("hooks/prompt.py", {"cwd": self.repo, "prompt": "Please add dark mode to settings"})
-        self.assertIn("record it before starting", r.stdout)
-        r = self.run_py("hooks/prompt.py", {"cwd": self.repo, "prompt": "what does this regex match?"})
-        self.assertEqual(r.stdout, "")
+    def test_session_start_registers_and_briefs(self):
+        for sid in ("s1", "s2"):
+            output = self.codex("SessionStart", sid)
+            self.assertIn("Project: shop", output["hookSpecificOutput"]["additionalContext"])
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0], 2)
+
+    def test_prompt_hook_reminds_only_on_task_like_prompts(self):
+        self.codex("SessionStart")
+        output = self.codex("UserPromptSubmit", prompt="Please add dark mode to settings")
+        self.assertIn("If this is a new task", output["hookSpecificOutput"]["additionalContext"])
+        output = self.codex("UserPromptSubmit", prompt="what does this regex match?")
+        self.assertNotIn("If this is a new task", output["hookSpecificOutput"]["additionalContext"])
 
     def test_stop_blocks_silent_work_then_allows(self):
-        tr = os.path.join(self.tmp.name, "t.jsonl")
-        with open(tr, "w") as f:
-            f.write('{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Edit"}]}}\n')
-        self.run_py("hooks/session_start.py", {"cwd": self.repo, "session_id": "s1"})
-        payload = {"cwd": self.repo, "session_id": "s1", "transcript_path": tr}
-        r = self.run_py("hooks/stop.py", payload)
-        self.assertEqual(r.returncode, 2)
-        self.assertIn("nothing was recorded", r.stderr)
-        self.assertEqual(self.run_py("hooks/stop.py", dict(payload, stop_hook_active=True)).returncode, 0)
+        self.codex("SessionStart")
+        self.codex("PostToolUse", tool_name="apply_patch", tool_use_id="u1")
+        self.assertEqual(self.codex("Stop")["decision"], "block")
+        self.assertEqual(self.codex("Stop", stop_hook_active=True), {})
         p = self.core.project_for(self.conn, self.repo)
-        self.core.log(self.conn, "did things", "result", p["id"])
-        self.assertEqual(self.run_py("hooks/stop.py", payload).returncode, 0)
+        self.core.log(self.conn, "did things", "result", p["id"], actor="codex", session_id="s1", turn_id="t1")
+        self.assertEqual(self.codex("Stop"), {})
 
     def test_hooks_survive_garbage_input(self):
-        for h in ("hooks/session_start.py", "hooks/prompt.py", "hooks/stop.py", "hooks/session_end.py"):
-            r = subprocess.run([sys.executable, os.path.join(ROOT, h)], input="not json",
-                               capture_output=True, text=True, timeout=20)
-            self.assertEqual(r.returncode, 0, h)
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "hooks/codex.py")], input="not json",
+                           capture_output=True, text=True, timeout=20)
+        self.assertEqual(r.returncode, 0)
+        self.assertEqual(json.loads(r.stdout), {})
 
 
 class Mcp(Base):
@@ -146,21 +147,22 @@ class Mcp(Base):
         return [json.loads(l) for l in r.stdout.splitlines() if l.strip()]
 
     def test_handshake_and_task_flow(self):
+        self.core.register(self.conn, self.repo)
         out = self.call(
             {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
             {"jsonrpc": "2.0", "method": "notifications/initialized"},
             {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
             {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
-             "params": {"name": "task_add", "arguments": {"title": "Add search"}}},
+             "params": {"name": "task_add", "arguments": {"project": "shop", "title": "Add search"}}},
             {"jsonrpc": "2.0", "id": 4, "method": "tools/call",
-             "params": {"name": "task_update", "arguments": {"id": 1, "status": "done"}}},
+             "params": {"name": "task_update", "arguments": {"project": "shop", "id": 1, "status": "done"}}},
             {"jsonrpc": "2.0", "id": 5, "method": "tools/call",
-             "params": {"name": "task_update", "arguments": {"id": 1, "status": "nope"}}},
+             "params": {"name": "task_update", "arguments": {"project": "shop", "id": 1, "status": "nope"}}},
             {"jsonrpc": "2.0", "id": 6, "method": "nope"})
         self.assertEqual([m["id"] for m in out], [1, 2, 3, 4, 5, 6])
         self.assertEqual(out[0]["result"]["serverInfo"]["name"], "agent-hq")
         names = {t["name"] for t in out[1]["result"]["tools"]}
-        self.assertTrue({"briefing", "task_add", "log", "import_projects"} <= names)
+        self.assertTrue({"briefing", "task_add", "log", "mission_list"} <= names)
         self.assertIn("in shop", out[2]["result"]["content"][0]["text"])
         self.assertIn("[done]", out[3]["result"]["content"][0]["text"])
         self.assertTrue(out[4]["result"]["isError"])
@@ -180,13 +182,13 @@ class Plugin(unittest.TestCase):
             self.assertIsNotNone(m, f)
             self.assertEqual(m.group(1), os.path.basename(os.path.dirname(f)))
             self.assertGreater(len(m.group(2)), 60, f)
-            self.assertFalse(m.group(1).startswith("claude"), f)
 
     def test_manifests_are_valid_json(self):
-        for f in (".claude-plugin/plugin.json", ".claude-plugin/marketplace.json", ".mcp.json",
-                  "hooks/hooks.json", "agenthq/prices.json"):
+        for f in ("plugin.json", "mcp.json", "hooks/codex-hooks.json", "agenthq/prices.json"):
             with open(os.path.join(ROOT, f), encoding="utf-8") as fh:
                 json.load(fh)
+        for f in (".claude-plugin", ".mcp.json", "hooks/prompt.py", "hooks/hooks.json", "commands"):
+            self.assertFalse(os.path.exists(os.path.join(ROOT, f)), f)
 
 
 class Server(Base):

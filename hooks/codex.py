@@ -2,11 +2,22 @@
 """Codex lifecycle adapter. Stores metadata only; never opens transcripts."""
 import json
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
 from agenthq import core
-from prompt import TASK_RE, SKIP_RE
+# Heuristic only: never store the prompt.
+EN = r"""\b(add|build|create|make|implement|fix|refactor|rewrite|migrate|deploy|ship|set ?up|
+configure|write|update|upgrade|remove|delete|rename|move|integrate|optimi[sz]e|redesign|
+investigate|debug|we need|i need|i want|let'?s|please|todo|deadline|by (monday|tuesday|wednesday|
+thursday|friday|tomorrow|end of (the )?(day|week)))\b"""
+RU = r"""(сделай|сделать|доделай|переделай|добавь|напиши|почини|исправь|поправь|реализуй|
+настрой|создай|заведи|разберись|проверь|обнови|перенеси|выкати|задеплой|нужно|надо|давай|
+собери|подготовь|оформи|задача|дедлайн|срочно)"""
+TASK_RE = re.compile(EN + "|" + RU, re.I | re.X)
+SKIP_RE = re.compile(r"\bhq (t|log|p|d) |^/", re.I)
+
 
 MAX_CONTEXT = 6000
 
