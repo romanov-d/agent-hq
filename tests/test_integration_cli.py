@@ -207,6 +207,31 @@ class MissionSurface(Base):
                                     project_root=self.repo, worktree_root=str(self.other),
                                     allow_verify=verify, allow_execute=True, timeout=222, max_launches=12)
 
+    def test_supervisor_reports_nonzero_exit_for_unresolved_work(self):
+        import agenthq
+        from unittest.mock import Mock
+        mid = str(json.loads(self.cmd("create", "local mission").stdout)["id"])
+        entry = runpy.run_path(os.path.join(ROOT, "bin", "agent-hq"))
+        args = ["agent-hq", "-p", "shop", "mission", "supervise", mid,
+                "--project-root", self.repo, "--worktree-root", str(self.other), "--allow-execute"]
+        for reason, counts, verify, fails in (
+            ("deadline", {}, False, True),
+            ("idle", {"failed": 1}, False, True),
+            ("idle", {"review": 1}, False, False),
+            ("idle", {"review": 1}, True, True),
+            ("complete", {"verified": 1}, True, False),
+        ):
+            stub = Mock(return_value={"reason": reason, "counts": counts, "errors": []})
+            with patch.object(agenthq, "supervisor", SimpleNamespace(supervise_mission=stub), create=True):
+                with patch.object(sys, "argv", args + (["--allow-verify"] if verify else [])):
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        if fails:
+                            with self.assertRaises(SystemExit) as exc:
+                                entry["main"]()
+                            self.assertEqual(exc.exception.code, 1)
+                        else:
+                            entry["main"]()
+
     def test_expire_cli_does_not_retry_abandoned_lease(self):
         mid = str(json.loads(self.cmd("create", "local mission").stdout)["id"])
         tid = str(json.loads(self.cmd("add", mid, "Check").stdout)["id"])

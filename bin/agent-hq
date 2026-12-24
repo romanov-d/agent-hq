@@ -261,6 +261,16 @@ def cmd_mission(conn, args):
     if cmd in ("verify", "run") and isinstance(result, dict) and result.get("status") in (
             "failed", "blocked", "interrupted"):
         raise SystemExit(1)
+    if cmd == "supervise":
+        counts = result.get("counts", {})
+        pending = ("running", "queued", "interrupted", "failed", "blocked")
+        if args.allow_verify:
+            pending += ("review",)
+        if (result.get("errors") or result.get("reason") in
+                ("deadline", "cancelled", "error", "launch_limit")
+                or any(counts.get(state, 0) for state in pending)):
+            raise SystemExit(1)
+
 
 
 def mission_parsers(sub):

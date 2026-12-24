@@ -184,7 +184,8 @@ class Plugin(unittest.TestCase):
             self.assertGreater(len(m.group(2)), 60, f)
 
     def test_manifests_are_valid_json(self):
-        for f in ("plugin.json", "mcp.json", "hooks/codex-hooks.json", "agenthq/prices.json"):
+        for f in ("plugin.json", "mcp.json", "hooks/codex-hooks.json", "agenthq/prices.json",
+                  ".agents/plugins/marketplace.json"):
             with open(os.path.join(ROOT, f), encoding="utf-8") as fh:
                 json.load(fh)
         for f in (".claude-plugin", ".mcp.json", "hooks/prompt.py", "hooks/hooks.json", "commands"):

@@ -1,0 +1,20 @@
+{
+  "name": "agent-hq-local",
+  "interface": {
+    "displayName": "Agent HQ"
+  },
+  "plugins": [
+    {
+      "name": "agent-hq",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
