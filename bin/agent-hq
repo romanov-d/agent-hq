@@ -15,11 +15,14 @@ The project is picked from the current folder, so most commands need no -p.
   agent-hq d add CLIENT AMOUNT [--stage talk] | agent-hq d move ID STAGE | agent-hq d pay ID AMOUNT
   agent-hq cost [--days 30]          historical provider cost, per project
   agent-hq ui [--port 7788]          open the dashboard
+  agent-hq crash-lab run MANIFEST --allow-execute [--report NEW.json] [--html NEW.html]
   agent-hq doctor                    check the installation
 """
 import argparse
 import json
 import os
+from pathlib import Path
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
@@ -317,6 +320,103 @@ def mission_parsers(sub):
     verify.add_argument("--allow-execute", action="store_true")
 
 
+def crash_lab_exit_code(report):
+    """0: all pass; 1: a measured mismatch; 2: error or invalid report."""
+    if not isinstance(report, dict) or type(report.get("schema")) is not int or report["schema"] != 1:
+        return 2
+    checks, rows = report.get("producer_checks"), report.get("rows")
+    if not isinstance(checks, list) or not checks or not isinstance(rows, list) or not rows:
+        return 2
+    statuses = []
+    for entry in checks + rows:
+        if not isinstance(entry, dict):
+            return 2
+        statuses.append(entry.get("status"))
+    for row in rows:
+        cases = row.get("cases")
+        if not isinstance(cases, list):
+            return 2
+        for case in cases:
+            if not isinstance(case, dict):
+                return 2
+            statuses.append(case.get("status"))
+        if not cases and row.get("status") != "error":
+            return 2
+        case_statuses = [case.get("status") for case in cases]
+        if cases:
+            if any(state == "error" for state in case_statuses):
+                expected = "error"
+            elif any(state == "mismatch" for state in case_statuses):
+                expected = "mismatch"
+            else:
+                expected = "pass"
+            if row.get("status") != expected:
+                return 2
+    if any(status not in ("pass", "mismatch") for status in statuses):
+        return 2
+    return 1 if "mismatch" in statuses else 0
+
+
+def new_output_path(value):
+    if value is None:
+        return None
+    path = Path(value).expanduser().absolute()
+    if path.exists() or path.is_symlink():
+        raise ValueError(f"Output already exists: {path}")
+    if not path.parent.is_dir():
+        raise ValueError(f"Output parent must be an existing directory: {path.parent}")
+    # Resolve only the parent: a final-component symlink introduced between
+    # preflight and creation must not redirect a report.
+    return path.parent.resolve() / path.name
+
+
+def write_new_output(path, data):
+    if path is not None:
+        # Never overwrite existing files, including a symlink introduced since preflight.
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        with os.fdopen(os.open(path, flags, 0o600), "w", encoding="utf-8") as f:
+            f.write(data)
+        print(f"Saved: {path}", file=sys.stderr)
+
+
+def cmd_crash_lab(conn, args):
+    # This command must not initialize/register anything in the Agent HQ database.
+    if not args.allow_execute:
+        print("agent-hq: Review and trust the fixture repositories and manifest before passing --allow-execute. "
+              "Checks execute repository code locally; Git snapshots are not an OS sandbox.", file=sys.stderr)
+        raise SystemExit(2)
+    try:
+        report_path, html_path = new_output_path(args.report), new_output_path(args.html)
+        if report_path is not None and report_path == html_path:
+            raise ValueError("--report and --html require different paths")
+        from agenthq.crash_lab import run_manifest
+        report = run_manifest(Path(args.manifest).expanduser().resolve(), allow_execute=True)
+        result = crash_lab_exit_code(report)
+        data = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+        write_new_output(report_path, data)
+        if html_path is not None:
+            from agenthq.crash_report import render_report
+            write_new_output(html_path, render_report(report))
+        sys.stdout.write(data)
+    except (ValueError, OSError, RuntimeError, LookupError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
+        print(f"agent-hq crash-lab: {exc}", file=sys.stderr)
+        raise SystemExit(2) from None
+    raise SystemExit(result)
+
+
+def crash_lab_parsers(sub):
+    lab = sub.add_parser("crash-lab", help="measure compatibility of Git revisions without using models")
+    ops = lab.add_subparsers(dest="action", required=True)
+    run = ops.add_parser("run", help="run a trusted local compatibility manifest",
+                         epilog="Exit codes: 0 all pass; 1 measured mismatch; 2 error or invalid input. "
+                                "Review local code before execution. Git snapshots are not an OS sandbox.")
+    run.add_argument("manifest", metavar="MANIFEST")
+    run.add_argument("--allow-execute", action="store_true", help="authorize local execution of trusted tests")
+    run.add_argument("--report", metavar="NEW_JSON", help="also save the JSON report to a new file")
+    run.add_argument("--html", metavar="NEW_HTML", help="also save the offline HTML report to a new file")
+    run.set_defaults(fn=cmd_crash_lab)
+
+
 def cmd_doctor(conn, args):
     from agenthq import doctor
     sys.exit(doctor.run(conn))
@@ -335,6 +435,7 @@ def main():
     sub.add_parser("codex-hooks", help="print Codex hooks JSON with absolute paths").set_defaults(fn=cmd_codex_hooks)
 
     mission_parsers(sub)
+    crash_lab_parsers(sub)
     for install_cmd in ("install", "uninstall"):
         sub.add_parser(install_cmd, help=install_cmd + " this checkout's Codex MCP server and hooks").set_defaults(fn=cmd_install)
 
@@ -442,7 +543,7 @@ def main():
     args = ap.parse_args()
     try:
         fn = getattr(args, "fn", None) or cmd_status
-        if fn in (cmd_install, cmd_codex_hooks):
+        if fn in (cmd_install, cmd_codex_hooks, cmd_crash_lab):
             return fn(None, args)
         conn = core.connect()
         try:

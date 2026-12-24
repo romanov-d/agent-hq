@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "agent-hq",
-  "version": "0.3.0",
-  "description": "Local-first Codex missions with isolated workers, durable checkpoints and verified results.",
+  "version": "0.4.0",
+  "description": "Local-first Codex missions and Crash Lab: rehearse pinned cross-repository changes and verify results.",
   "author": {
     "name": "Denis Romanov"
   },
@@ -10,17 +10,19 @@
   "repository": "https://github.com/romanov-d/agent-hq",
   "license": "MIT",
   "keywords": [
-    "memory",
+    "codex",
     "agent",
     "mcp",
-    "developer-tools"
+    "developer-tools",
+    "compatibility",
+    "testing"
   ],
   "extensions": {
     "com.openai": {
       "hooks": "./hooks/codex-hooks.json",
       "interface": {
         "displayName": "Agent HQ",
-        "shortDescription": "Local missions, checkpoints and verified results",
+        "shortDescription": "Rehearse releases, recover missions and verify commits",
         "developerName": "Denis Romanov",
         "category": "Productivity",
         "capabilities": [

@@ -2,11 +2,46 @@
 
 # Agent HQ
 
-**Resume interrupted agent work. Verify the commit, not the agent's promise.**
+**A green library may still break its consumers. Rehearse a release before shipping it.**
 
-Agent HQ is a local task queue and dashboard for Codex. Each attempt gets its own Git worktree. If a worker stops, another can start from its checkpoint. Returning successfully moves the task to **review**; only passing the declared checks on that exact commit marks it **verified**. No hosted account is needed for HQ itself.
+Agent HQ gives Codex users two local ways to check work instead of trusting an agent's summary: rehearse a change against its downstream consumers with Crash Lab, and verify or recover agent work using Git checkpoints. No hosted account is needed for HQ itself.
 
-## See it fail, recover, and pass
+## Crash Lab: see a downstream break before release
+
+A producer passes its own smoke test. Its new output may nevertheless break a consumer that depends on the old behavior. Crash Lab runs the producer and consumer revisions together, including mixed-version deployments. It shows the exact input and output where a declared contract fails.
+
+From a clean checkout, with Python 3.8+ and Git on macOS or Linux:
+
+```bash
+git clone https://github.com/romanov-d/agent-hq
+cd agent-hq
+python3 demo/crash_lab_demo.py
+```
+
+This is a fictional release scenario, with **real Git revisions, real local executable checks and intentionally breaking and compatible variants**. No AI model writes the fix in this demo. All outcomes are computed from the materialized Git commit snapshots; no sign-in, API calls or credentials are required.
+
+Keep the run to inspect its JSON and self-contained HTML report:
+
+```bash
+DEMO_ROOT="$(mktemp -d)/run"
+python3 demo/crash_lab_demo.py --keep "$DEMO_ROOT"
+```
+
+![Crash Lab compatibility matrix: 12 comparisons, 10 passed, 2 mismatches, no execution errors](docs/img/crash-lab.png)
+
+Actual report from the fictional release demo. All three producer smoke tests pass. The mixed-version checkout combinations fail; both consumers pass with the compatible revision. These counts describe the fixture, not model performance.
+
+[Inspect the counterexample and both passing remedies](docs/img/crash-lab-remedies.png).
+
+The report distinguishes a contract mismatch from a check that could not execute. Compare actual and expected values, the producer/consumer revisions, and the compatible variant against the same cases. A passing cell is evidence for that combination and the declared inputs, not a proof of universal compatibility.
+
+Bring your own known, trusted Git revisions and an explicit compatibility contract. Start with the old and candidate producer and an existing consumer; when you have a fix or consumer migration, add those revisions and rerun. See [Crash Lab's guide and manifest](docs/crash-lab.md).
+
+**A real historical regression:** the optional [MarkupSafe / Jinja rehearsal](docs/crash-lab.md#reproduce-a-historical-release-regression) also reproduced a known missing-symbol error on pinned upstream source: three passing version combinations and one mismatch. It checks a single fixed rendering case, not the complete historical release or its security. [Historical matrix](docs/img/crash-lab-history.png) · [Measured JSON](docs/examples/jinja-markupsafe/report.json).
+
+## See an agent task fail, recover, and pass
+
+Each mission attempt gets its own Git worktree. If a worker stops, another can start from a checkpoint. Returning successfully moves the task to **review**; only passing the declared checks on that exact commit marks it **verified**.
 
 From a clean checkout, with Python 3.8+ and Git on macOS or Linux:
 
@@ -85,11 +120,12 @@ This authorizes up to three concurrent worker processes, not unlimited retries. 
 
 ## What you get
 
+- Local release rehearsal with an exact-revision compatibility matrix, executed cases and JSON/HTML evidence.
 - Persistent SQLite project memory, with a briefing at session start.
 - Shared task board with subtasks, blockers, review states and atomic claims to prevent agents from claiming the same open task.
 - Session and turn-scoped result journaling; repeated hook events are deduplicated.
 - A local dashboard with projects, board/list, client pipeline, agent sessions and journal. Light and dark themes.
-- A reusable seven-skill workflow for planning, debugging, review, UI, shipping, security and HQ coordination. See [skills](skills/); load the relevant skills in your agent environment.
+- Eight reusable skills for planning, debugging, review, UI, shipping, security, HQ coordination and [Crash Lab](skills/crash-lab/SKILL.md) release rehearsal. See [skills](skills/); load the relevant skills in your agent environment.
 - MCP tools and a CLI; no hosted service or database account required.
 
 ## How it works
@@ -129,6 +165,8 @@ bin/agent-hq log --help
 Codex session metrics are local counts, not billing estimates. Existing stores are migrated additively. The dashboard does not read chat transcripts; historical provider records remain separate from mission evidence. Projects with mission history cannot be forgotten or rebound to another directory; archive the project or register a separate one instead.
 
 ## Privacy and safety
+
+Crash Lab executes trusted repository smoke tests and consumer adapters as local code. Its materialized snapshots and reduced environment are not an OS sandbox: adapters can access host files and the network with your permissions. Review the pinned revisions and checks before consenting with `--allow-execute`. Agent HQ does not fetch or install dependencies for you. Keep secrets and personal data out of cases and check outputs; review reports before sharing and do not publish JSON or HTML containing private user data.
 
 The dashboard binds to loopback and rejects foreign Host headers and cross-site writes. Codex hooks store session/turn IDs, tool-event identifiers and tool categories; they do not save raw prompts, tool arguments, output, or read Codex chat transcripts. Explicit tasks and journal entries are stored locally; avoid secrets in them. Review hooks and MCP tools before granting access.
 

@@ -1,0 +1,200 @@
+{
+  "schema": 1,
+  "title": "Historical import regression: MarkupSafe 2.1.0 and Jinja 2.11.3 (Pallets issue #1596)",
+  "source": "local",
+  "manifest_sha256": "398a6c16dd3ba6bdd1284e5470fc677db013bb00a2ab1453d29784fac39828f9",
+  "producer_checks": [
+    {
+      "variant": "base",
+      "sha": "5e52dd68ad431d9f91087cd9b80dd520f149d6de",
+      "status": "pass",
+      "evidence": {
+        "exit_code": 0,
+        "timed_out": false,
+        "output_truncated": false,
+        "stdout_bytes": 0,
+        "stderr_bytes": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "duration_ms": 34
+      }
+    },
+    {
+      "variant": "head",
+      "sha": "786bd4a5d04fc51a546db7ee212cdd89586481f2",
+      "status": "pass",
+      "evidence": {
+        "exit_code": 0,
+        "timed_out": false,
+        "output_truncated": false,
+        "stdout_bytes": 0,
+        "stderr_bytes": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "duration_ms": 33
+      }
+    }
+  ],
+  "rows": [
+    {
+      "consumer": "jinja",
+      "producer_variant": "base",
+      "producer_sha": "5e52dd68ad431d9f91087cd9b80dd520f149d6de",
+      "consumer_variant": "base",
+      "consumer_sha": "dba791d1312707ee0d2ff64dc2000e02f4bac8ea",
+      "status": "pass",
+      "cases": [
+        {
+          "id": "escape-ampersand",
+          "input": {
+            "name": "A&B"
+          },
+          "expected": {
+            "rendered": "Invoice for A&amp;B"
+          },
+          "actual": {
+            "rendered": "Invoice for A&amp;B"
+          },
+          "evidence": {
+            "exit_code": 0,
+            "timed_out": false,
+            "output_truncated": false,
+            "stdout_bytes": 36,
+            "stderr_bytes": 0,
+            "stdout_sha256": "6b8928548c19bb13bf66e3acb8a1581de58b88b1d64b4d4aa264b0d21403115c",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "duration_ms": 106
+          },
+          "status": "pass"
+        }
+      ],
+      "counterexample": null
+    },
+    {
+      "consumer": "jinja",
+      "producer_variant": "base",
+      "producer_sha": "5e52dd68ad431d9f91087cd9b80dd520f149d6de",
+      "consumer_variant": "head",
+      "consumer_sha": "7fb711faeb83a79222c73e277277c146892a9603",
+      "status": "pass",
+      "cases": [
+        {
+          "id": "escape-ampersand",
+          "input": {
+            "name": "A&B"
+          },
+          "expected": {
+            "rendered": "Invoice for A&amp;B"
+          },
+          "actual": {
+            "rendered": "Invoice for A&amp;B"
+          },
+          "evidence": {
+            "exit_code": 0,
+            "timed_out": false,
+            "output_truncated": false,
+            "stdout_bytes": 36,
+            "stderr_bytes": 0,
+            "stdout_sha256": "6b8928548c19bb13bf66e3acb8a1581de58b88b1d64b4d4aa264b0d21403115c",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "duration_ms": 98
+          },
+          "status": "pass"
+        }
+      ],
+      "counterexample": null
+    },
+    {
+      "consumer": "jinja",
+      "producer_variant": "head",
+      "producer_sha": "786bd4a5d04fc51a546db7ee212cdd89586481f2",
+      "consumer_variant": "base",
+      "consumer_sha": "dba791d1312707ee0d2ff64dc2000e02f4bac8ea",
+      "status": "mismatch",
+      "cases": [
+        {
+          "id": "escape-ampersand",
+          "input": {
+            "name": "A&B"
+          },
+          "expected": {
+            "rendered": "Invoice for A&amp;B"
+          },
+          "actual": {
+            "error": "ImportError",
+            "missing_symbol": "markupsafe.soft_unicode"
+          },
+          "evidence": {
+            "exit_code": 0,
+            "timed_out": false,
+            "output_truncated": false,
+            "stdout_bytes": 70,
+            "stderr_bytes": 0,
+            "stdout_sha256": "4ececaf44959bbdb7b094627f84c04d2907ad2f8a928f275e48307ffc215d947",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "duration_ms": 68
+          },
+          "status": "mismatch"
+        }
+      ],
+      "counterexample": {
+        "id": "escape-ampersand",
+        "input": {
+          "name": "A&B"
+        },
+        "expected": {
+          "rendered": "Invoice for A&amp;B"
+        },
+        "actual": {
+          "error": "ImportError",
+          "missing_symbol": "markupsafe.soft_unicode"
+        },
+        "evidence": {
+          "exit_code": 0,
+          "timed_out": false,
+          "output_truncated": false,
+          "stdout_bytes": 70,
+          "stderr_bytes": 0,
+          "stdout_sha256": "4ececaf44959bbdb7b094627f84c04d2907ad2f8a928f275e48307ffc215d947",
+          "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "duration_ms": 68
+        },
+        "status": "mismatch"
+      }
+    },
+    {
+      "consumer": "jinja",
+      "producer_variant": "head",
+      "producer_sha": "786bd4a5d04fc51a546db7ee212cdd89586481f2",
+      "consumer_variant": "head",
+      "consumer_sha": "7fb711faeb83a79222c73e277277c146892a9603",
+      "status": "pass",
+      "cases": [
+        {
+          "id": "escape-ampersand",
+          "input": {
+            "name": "A&B"
+          },
+          "expected": {
+            "rendered": "Invoice for A&amp;B"
+          },
+          "actual": {
+            "rendered": "Invoice for A&amp;B"
+          },
+          "evidence": {
+            "exit_code": 0,
+            "timed_out": false,
+            "output_truncated": false,
+            "stdout_bytes": 36,
+            "stderr_bytes": 0,
+            "stdout_sha256": "6b8928548c19bb13bf66e3acb8a1581de58b88b1d64b4d4aa264b0d21403115c",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "duration_ms": 100
+          },
+          "status": "pass"
+        }
+      ],
+      "counterexample": null
+    }
+  ]
+}

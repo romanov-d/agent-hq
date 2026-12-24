@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0 — 2026-12-25
+
+- Add Crash Lab to rehearse pinned producer and consumer revisions against explicit compatibility cases, including mixed-version combinations.
+- Report expected and actual results with JSON and self-contained HTML output; distinguish contract mismatches from execution errors.
+- Add a dedicated Crash Lab skill for creating explicit contracts, inspecting execution evidence and rehearsing a reviewed fix.
+- Demonstrate a synthetic release regression and a compatible variant using local Git and executable checks; run the demo in offline CI.
+- Add an optional local-source historical rehearsal of the MarkupSafe/Jinja import regression using explicitly retrieved, pinned tags. No model-backed benchmark results.
+
 ## 0.3.0 — 2026-12-25
 
 - Track missions, dependencies, fenced leases, per-attempt checkpoints and exact-commit check results in SQLite.

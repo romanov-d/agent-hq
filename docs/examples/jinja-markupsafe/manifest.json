@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "source": "local",
+  "title": "Historical import regression: MarkupSafe 2.1.0 and Jinja 2.11.3 (Pallets issue #1596)",
+  "producer": {
+    "repo": "markupsafe",
+    "variants": {
+      "base": "5e52dd68ad431d9f91087cd9b80dd520f149d6de",
+      "head": "786bd4a5d04fc51a546db7ee212cdd89586481f2"
+    },
+    "smoke": "crash_lab_historical_probe.py"
+  },
+  "consumers": [
+    {
+      "name": "jinja",
+      "repo": "jinja",
+      "variants": {
+        "base": "dba791d1312707ee0d2ff64dc2000e02f4bac8ea",
+        "head": "7fb711faeb83a79222c73e277277c146892a9603"
+      },
+      "adapter": "crash_lab_historical_probe.py",
+      "cases": [
+        {
+          "id": "escape-ampersand",
+          "input": {
+            "name": "A&B"
+          },
+          "expected": {
+            "rendered": "Invoice for A&amp;B"
+          }
+        }
+      ]
+    }
+  ]
+}

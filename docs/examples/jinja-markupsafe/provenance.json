@@ -1,0 +1,43 @@
+{
+  "source": "Historical upstream source, with one additive local test probe per commit; no code modifications",
+  "reported_issue": "https://github.com/pallets/jinja/issues/1596",
+  "upstream_changelog": "https://markupsafe.palletsprojects.com/en/stable/changes/#version-2-1-0",
+  "prepared_with_python": "3.12.12",
+  "scope": "Pure-Python source imports and one fixed HTML escape example; not wheel builds, full suites or security audit",
+  "producer": {
+    "base": {
+      "url": "https://github.com/pallets/markupsafe.git",
+      "tag": "2.0.1",
+      "upstream_sha": "7666dffd690186973f03b6feccb4773e5b505c29",
+      "added_probe": "crash_lab_historical_probe.py",
+      "probe_commit_sha": "5e52dd68ad431d9f91087cd9b80dd520f149d6de",
+      "license": "LICENSE.rst"
+    },
+    "head": {
+      "url": "https://github.com/pallets/markupsafe.git",
+      "tag": "2.1.0",
+      "upstream_sha": "b5a517506d6cb8091e215a4a89e47db5eee6a68f",
+      "added_probe": "crash_lab_historical_probe.py",
+      "probe_commit_sha": "786bd4a5d04fc51a546db7ee212cdd89586481f2",
+      "license": "LICENSE.rst"
+    }
+  },
+  "consumer": {
+    "base": {
+      "url": "https://github.com/pallets/jinja.git",
+      "tag": "2.11.3",
+      "upstream_sha": "cf215390d4a4d6f0a4de27e2687eed176878f13d",
+      "added_probe": "crash_lab_historical_probe.py",
+      "probe_commit_sha": "dba791d1312707ee0d2ff64dc2000e02f4bac8ea",
+      "license": "LICENSE.rst"
+    },
+    "head": {
+      "url": "https://github.com/pallets/jinja.git",
+      "tag": "3.1.6",
+      "upstream_sha": "15206881c006c79667fe5154fe80c01c65410679",
+      "added_probe": "crash_lab_historical_probe.py",
+      "probe_commit_sha": "7fb711faeb83a79222c73e277277c146892a9603",
+      "license": "LICENSE.txt"
+    }
+  }
+}
