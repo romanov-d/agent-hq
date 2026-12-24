@@ -162,4 +162,5 @@ class MissionWeb(unittest.TestCase):
         self.assertIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
         self.assertEqual(headers["Cache-Control"], "no-store")
         self.assertIn("Mission control", page)
+        self.assertEqual(int(headers["Content-Length"]), len(page.encode("utf-8")))
         self.assertIsNone(headers.get("Access-Control-Allow-Origin"))
