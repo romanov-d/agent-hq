@@ -21,10 +21,12 @@ The example intentionally interrupts a worker after its first edit. The next att
 ```bash
 DEMO_DIR="$(mktemp -d)/run"
 python3 demo/mission_demo.py --keep "$DEMO_DIR"
-AGENTHQ_DB="$DEMO_DIR/missions.db" AGENTHQ_TRANSCRIPTS="$DEMO_DIR/no-transcripts/*.jsonl" bin/agent-hq ui
+AGENTHQ_DB="$DEMO_DIR/missions.db" bin/agent-hq ui
 ```
 
-![Local project overview, fictional data](docs/overview.png)
+![Three attempts for the counter task: interrupted, failed proof, verified](docs/img/mission-dark.png)
+
+Actual local dashboard, fictional project and workers. For the screenshots, two queue items were added to the single-task demo to show pending work. [Mobile/light mode](docs/img/mission-light.png) · [Recovery inspector](docs/img/mission-recovery.png)
 
 ## Connect your own Codex CLI
 
@@ -51,7 +53,12 @@ bin/agent-hq -p "$SLUG" mission verify "$TASK" --allow-execute
 bin/agent-hq -p "$SLUG" mission list "$MISSION"
 ```
 
-Use a worktree root **outside** the project. Real runs consume your own Codex quota. Inspect the changes before authorizing tests; a test in a repository is executable code. A passed check is evidence for that check, not a safety guarantee or an automatic merge. The initial checker supports a limited set of Python unittest and Git whitespace checks, not arbitrary build systems. On failure or interruption, inspect the saved attempt, explicitly `mission requeue "$TASK"`, then run again. Recovery restores a Git checkpoint, not a chat transcript. Worktrees are retained for review; there is no automatic push or merge.
+Use a worktree root **outside** the project and reuse it across attempts. Real runs consume your own Codex quota. Independent first attempts start from the project HEAD at **claim time**. There is no single base pinned at mission creation: keep that branch stable if all tasks must start from the same commit, and commit your intended starting files first. On a retry, the runner uses the **last saved checkpoint**, not the previous conversation or uncommitted edits from a killed process.
+
+- **Dependencies:** add `--depends-on PREVIOUS_TASK_ID` to a new task. A prerequisite must be verified before the dependent task is claimable. Its verified changes are integrated in the dependent attempt's isolated checkout; conflicts block the attempt for inspection instead of being silently resolved. This does not merge back to your project's branch.
+- **Recovery:** if a worker fails or is interrupted, inspect the checkpoint, then `bin/agent-hq -p "$SLUG" mission requeue "$TASK"` and run again. For a disappeared worker, wait for its lease to lapse, then use `bin/agent-hq -p "$SLUG" mission expire "$MISSION"` before requeue. An active lease is not taken away. No automatic push, merge to your main branch or infinite retries.
+- **Proof:** inspect a trusted checkout before authorizing tests; a test in a repository is executable code. A passed check is evidence for that check and commit, not proof of overall correctness or a security audit. For example, Python unittest discovery and Git whitespace checks are supported; arbitrary shell commands are not.
+- **Performance:** the demo proves specific handoff and verification behavior locally. There is no model-backed speedup or cost benchmark in this release.
 
 ## What you get
 
@@ -61,13 +68,6 @@ Use a worktree root **outside** the project. Real runs consume your own Codex qu
 - A local dashboard with projects, board/list, client pipeline, agent sessions and journal. Light and dark themes.
 - A reusable seven-skill workflow for planning, debugging, review, UI, shipping, security and HQ coordination. See [skills](skills/); load the relevant skills in your agent environment.
 - MCP tools and a CLI; no hosted service or database account required.
-
-| Projects | Tasks |
-|---|---|
-| ![Projects](docs/projects.png) | ![Tasks](docs/tasks.png) |
-| ![Agents](docs/agents.png) | ![Clients](docs/clients.png) |
-
-Screenshots use fictional data.
 
 ## How it works
 
@@ -114,7 +114,7 @@ The dashboard binds to loopback and rejects foreign Host headers and cross-site 
 ```bash
 DEMO_DIR="$(mktemp -d)"
 AGENTHQ_DB="$DEMO_DIR/demo.db" python3 demo/seed.py
-AGENTHQ_DB="$DEMO_DIR/demo.db" AGENTHQ_TRANSCRIPTS="$DEMO_DIR/none/*.jsonl" bin/agent-hq ui
+AGENTHQ_DB="$DEMO_DIR/demo.db" bin/agent-hq ui
 ```
 
 ## Development
