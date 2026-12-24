@@ -1,0 +1,251 @@
+/* ---------- workspace ---------- */
+let workspaceProjectQuery = '';
+let workspaceShowLost = false;
+let workspaceReturnFocus = null;
+
+function wsSearch(value, field, assign){
+  assign(value);
+  clearTimeout(window._workspaceSearchTimer);
+  window._workspaceSearchTimer = setTimeout(()=>{
+    const old = document.getElementById(field);
+    const start = old?.selectionStart, end = old?.selectionEnd;
+    render();
+    const input = document.getElementById(field);
+    if(input && old === document.activeElement){input.focus();}
+    else if(input && document.activeElement === document.body){input.focus();}
+    if(input && typeof start === 'number') input.setSelectionRange(start,end);
+  },160);
+}
+function wsOption(value, label, current){
+  return `<option value="${esc(value)}"${String(current??'')===String(value)?' selected':''}>${esc(label)}</option>`;
+}
+function wsMetrics(items){
+  return `<div class="ws-metrics">${items.map(([name,value,detail,ic])=>`<div class="ws-metric"><div class="ws-metric-label">${icon(ic,16)}<span>${esc(name)}</span></div><div class="ws-metric-value">${value}</div>${detail?`<div class="ws-metric-detail">${esc(detail)}</div>`:''}</div>`).join('')}</div>`;
+}
+function wsEmpty(title,detail,ic='folder'){
+  return `<div class="ws-empty">${icon(ic,28)}<strong>${esc(title)}</strong>${detail?`<span>${esc(detail)}</span>`:''}</div>`;
+}
+function wsStatus(st,label){return `<span class="ws-state ws-state-${esc(st)}"><i></i>${esc(label)}</span>`;}
+
+/* ---------- projects ---------- */
+function Projects(){
+  const all=S.projects.filter(p=>showArchived||p.status!=='archive');
+  const count=k=>all.filter(p=>k==='all'||p.section===k).length;
+  const q=workspaceProjectQuery.trim().toLowerCase();
+  const visible=all.filter(p=>(psec==='all'||p.section===psec)&&(!q||[p.name,p.summary,p.client,p.path].some(v=>String(v||'').toLowerCase().includes(q))));
+  const groups=[['active','Active'],['paused','Paused'],['done','Completed'],['archive','Archived']];
+  const card=p=>{
+    const ts=S.tasks.filter(t=>t.project_id===p.id&&t.status!=='drop'),done=ts.filter(t=>t.status==='done').length;
+    const op=ts.filter(isOpen).length,pct=ts.length?Math.round(done/ts.length*100):0,par=p.parent_id?proj(p.parent_id):null;
+    return `<article class="card pc" data-proj="${p.id}" role="button" tabindex="0" aria-label="Open project ${esc(p.name)}">
+      <div class="ws-project-heading"><span class="ws-project-symbol">${icon('folder',21)}</span><div class="ws-project-name"><div class="nm">${esc(p.name)}</div><div class="ws-project-sub">${esc(SECT[p.section]||p.section||'Other')}${p.kind==='client'?` · ${esc(p.client||'Client work')}`:' · Own product'}${par?` · Part of ${esc(par.name)}`:''}</div></div><span class="ws-project-arrow">${icon('arrow-right',18)}</span></div>
+      <div class="sm">${p.summary?esc(p.summary):'<span class="faint">No summary yet</span>'}</div>
+      <div class="ws-project-work"><span>${op} open ${op===1?'task':'tasks'}</span>${ts.length?`<span>${done}/${ts.length} complete</span>`:'<span>No tasks yet</span>'}</div>
+      <div class="prog"${ts.length?` role="progressbar" aria-label="Tasks completed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"`:' aria-hidden="true"'}><i style="width:${pct}%"></i></div>
+      <div class="ws-project-foot">${wsStatus(p.status,groups.find(g=>g[0]===p.status)?.[1]||p.status)}<span>Updated ${esc(ago(p.updated_at)||'—')}</span></div></article>`;
+  };
+  const active=S.projects.filter(p=>p.status==='active').length,paused=S.projects.filter(p=>p.status==='paused').length,done=S.projects.filter(p=>p.status==='done').length;
+  const openCount=S.tasks.filter(t=>isOpen(t)&&all.some(p=>p.id===t.project_id)).length;
+  return `<section class="workspace ws-projects">
+    <div class="top"><div><h1>Projects</h1><p class="muted">Explore your repositories and track delivery.</p></div><label class="ws-toggle"><input type="checkbox" ${showArchived?'checked':''} onchange="showArchived=this.checked;render()"><span>Show archived</span></label></div>
+    ${wsMetrics([['Active',active,active===1?'Project underway':'Projects underway','folder'],['Open tasks',openCount,'Across visible projects','list-checks'],['Paused',paused,'Not in current delivery','clock'],['Completed',done,'Projects finished','check']])}
+    <div class="ws-project-toolbar"><div class="ws-search"><label class="ws-sr" for="workspace-project-search">Search projects</label><input id="workspace-project-search" type="search" value="${esc(workspaceProjectQuery)}" placeholder="Search projects…" oninput="wsSearch(this.value,this.id,v=>workspaceProjectQuery=v)"></div><div class="ws-result-count">${visible.length} ${visible.length===1?'project':'projects'}</div></div>
+    <div class="tabs2 ws-tabs" role="group" aria-label="Project sections">${[['all','All projects'],...Object.entries(SECT)].filter(([k])=>k==='all'||count(k)||psec===k).map(([k,n])=>`<button type="button" class="${psec===k?'on':''}" aria-pressed="${psec===k}" onclick="psec='${k}';render()">${n}<span>${count(k)}</span></button>`).join('')}</div>
+    ${groups.map(([st,n])=>{const g=visible.filter(p=>p.status===st);return g.length?`<div class="grp"><h2>${n}</h2><span class="ws-group-count">${g.length}</span></div><div class="grid pgrid">${g.map(card).join('')}</div>`:'';}).join('')}
+    ${visible.length?'':all.length?wsEmpty('No projects match','Try a different section or search term.'): `<div class="ws-empty">${icon('folder',28)}<strong>No projects yet</strong><span>Import your repositories with <code>agent-hq scan --add</code>.</span></div>`}
+    </section>`;
+}
+
+/* ---------- tasks ---------- */
+function filtered(){
+  const q=F.q.trim().toLowerCase();
+  return S.tasks.filter(t=>(!F.project||t.project_id===+F.project)&&(!F.assignee||(t.assignee||'none')===F.assignee)
+    &&(!q||[t.title,t.body].some(v=>String(v||'').toLowerCase().includes(q))));
+}
+function Tasks(){
+  const people=[...new Set(S.tasks.map(t=>t.assignee).filter(Boolean))].sort();
+  const visible=filtered(),openCount=visible.filter(isOpen).length;
+  const available=S.projects.filter(p=>p.status!=='archive'||p.id===+F.project);
+  const bar=`<div class="filters ws-task-filters"><div class="seg" role="group" aria-label="Task view">${['Board','List'].map(m=>`<button type="button" class="${taskMode===m?'on':''}" aria-pressed="${taskMode===m}" onclick="taskMode='${m}';localStorage.setItem('agent-hq.taskMode',taskMode);render()">${icon(m==='Board'?'squares-four':'list',17)} ${m}</button>`).join('')}</div>
+    <div class="ws-filter"><label for="workspace-task-project">Project</label><select id="workspace-task-project" onchange="F.project=this.value;render()">${wsOption('','All projects',F.project)}${available.map(p=>wsOption(p.id,p.name,F.project)).join('')}</select></div>
+    <div class="ws-filter"><label for="workspace-task-assignee">Assignee</label><select id="workspace-task-assignee" onchange="F.assignee=this.value;render()">${wsOption('','Anyone',F.assignee)}${wsOption('none','Unassigned',F.assignee)}${people.map(a=>wsOption(a,a,F.assignee)).join('')}</select></div>
+    <div class="ws-search"><label class="ws-sr" for="workspace-task-search">Search tasks</label><input id="workspace-task-search" type="search" placeholder="Search tasks…" value="${esc(F.q)}" oninput="wsSearch(this.value,this.id,v=>F.q=v)"></div>
+    ${(F.project||F.assignee||F.q)?'<button type="button" class="btn ws-clear" onclick="F.project=\'\';F.assignee=\'\';F.q=\'\';render()">Clear filters</button>':''}</div>`;
+  const quick=`<form class="quick ws-quick-task" onsubmit="event.preventDefault();quickAdd(this)"><label class="ws-sr" for="qa">Task title</label><div class="ws-quick-input">${icon('plus',19)}<input id="qa" name="t" placeholder="Add a task…" autocomplete="off" required></div><button class="btn primary" type="submit">${icon('plus',17)}<span>Add task</span></button></form>`;
+  return `<section class="workspace ws-tasks"><div class="top"><div><h1>Tasks</h1><p class="muted">Prioritize work, see dependencies and move it forward.</p></div><span class="ws-top-note">${openCount} open · including subtasks</span></div>
+    ${wsMetrics([['Open',openCount,'Includes subtasks','list-checks'],['In progress',visible.filter(t=>t.status==='doing').length,'Currently underway','robot'],['Review',visible.filter(t=>t.status==='review').length,'Ready to inspect','shield-check'],['Blocked',visible.filter(t=>t.status==='blocked').length,'Waiting for resolution','warning']])}
+    ${bar}${quick}<div class="ws-board-heading"><h2>${taskMode==='Board'?'Task board':'Task list'}</h2><span>${taskMode==='Board'?'Parent cards group matching subtasks · drag to move':'Edit status directly or open a task'}</span></div>${taskMode==='Board'?board():listView()}
+    <div class="ws-shortcuts">Keyboard: <kbd>n</kbd> add task <span>·</span> <kbd>Esc</kbd> close details</div></section>`;
+}
+function quickAdd(f){const v=f.t.value.trim();if(!v)return;act({action:'task_add',title:v,project_id:F.project?+F.project:null,assignee:F.assignee&&F.assignee!=='none'?F.assignee:''},'Task added');}
+function card(t){
+  const p=proj(t.project_id),k=kids(t),kd=k.filter(x=>x.status==='done').length;
+  return `<article class="tc" draggable="true" data-id="${t.id}" data-task="${t.id}" role="button" tabindex="0" aria-label="Open task ${esc(t.title)}">
+    <div class="ws-task-card-top"><span class="ws-task-id">#${t.id}</span><span class="prio p${t.priority}">P${t.priority}</span></div><div class="tt">${esc(t.title)}</div>
+    ${p?`<div class="ws-task-project">${icon('folder',14)}<span>${esc(p.name)}</span></div>`:''}
+    ${t.status==='blocked'&&t.blocked_by?`<div class="ws-blocker">${icon('warning',15)}<span>${esc(t.blocked_by)}</span></div>`:''}
+    <div class="meta ws-task-meta">${k.length?`<span class="ws-inline-icon">${icon('list-checks',14)}${kd}/${k.length}</span>`:''}${t.due&&isOpen(t)?`<span class="ws-inline-icon">${icon('clock',14)}${dueTag(t)}</span>`:''}<span class="ws-assignee">${av(t.assignee)}${t.assignee?`<span>${esc(t.assignee)}</span>`:'Unassigned'}</span></div></article>`;
+}
+function board(){
+  const matching=filtered();
+  const l=matching.filter(t=>!t.parent_id||!matching.some(x=>x.id===t.parent_id));
+  return `<div class="board ws-board" role="region" aria-label="Task board; scroll horizontally to see statuses" tabindex="0">${BOARD.map(st=>{let g=l.filter(t=>t.status===st);
+    if(st==='done')g=g.filter(t=>day(t.done_at)>=shift(-14)).sort((a,b)=>(b.done_at||'').localeCompare(a.done_at||''));
+    else g.sort((a,b)=>a.priority-b.priority||(a.due||'9').localeCompare(b.due||'9'));
+    return `<section class="col ws-col" data-key="${st}"><h3>${wsStatus(st,TST[st])}<span class="ws-col-count">${g.length}</span></h3>${st==='done'?'<div class="ws-col-sub">Last 14 days</div>':''}
+      <div class="ws-col-items">${g.slice(0,80).map(card).join('')}${g.length>80?`<div class="ws-col-empty">+${g.length-80} more, use List</div>`:''}${g.length?'':'<div class="ws-col-empty">No tasks here</div>'}</div></section>`;
+  }).join('')}</div>`;
+}
+function listView(){
+  const l=filtered();
+  const sel=t=>`<select aria-label="Status for ${esc(t.title)}" onchange="act({action:'task_set',id:${t.id},status:this.value})">${Object.entries(TST).map(([k,n])=>wsOption(k,n,t.status)).join('')}</select>`;
+  const line=(t,sub)=>{const p=proj(t.project_id),k=kids(t);return `<tr class="tr" data-task="${t.id}"><td class="${sub?'sub':''}"><a class="ws-task-link" href="#" onclick="openTask(${t.id});event.preventDefault();event.stopPropagation()">${esc(t.title)}</a>${k.length?` <span class="small faint num">${k.filter(x=>x.status==='done').length}/${k.length}</span>`:''}</td><td>${sel(t)}</td>
+    <td class="hm"><span class="prio p${t.priority}">P${t.priority}</span></td><td class="hm">${p?esc(p.name):'<span class="faint">Inbox</span>'}</td>
+    <td class="hm"><span class="ws-list-assignee">${t.assignee?av(t.assignee)+' '+esc(t.assignee):'Unassigned'}</span></td><td class="num">${t.due?dueTag(t)||esc(t.due):'—'}</td></tr>`;};
+  const out=[];
+  ['doing','review','blocked','todo','done'].forEach(st=>{
+    const g=l.filter(t=>t.status===st&&(!t.parent_id||!l.some(x=>x.id===t.parent_id&&x.status===st)));if(!g.length)return;
+    out.push(`<tr class="ws-table-group"><td colspan="6">${wsStatus(st,TST[st])} <span class="ws-group-count">${g.length}</span></td></tr>`);
+    g.slice(0,150).forEach(t=>{out.push(line(t,Boolean(t.parent_id)));l.filter(x=>x.parent_id===t.id&&x.status===st).forEach(x=>out.push(line(x,true)));});
+    if(g.length>150)out.push(`<tr><td colspan="6" class="empty">${g.length-150} more tasks; refine filters to view.</td></tr>`);
+  });
+  return `<div class="card ws-table-wrap" role="region" aria-label="Task list" tabindex="0"><table><thead><tr><th scope="col">Task</th><th scope="col">Status</th><th scope="col" class="hm">Priority</th><th scope="col" class="hm">Project</th><th scope="col" class="hm">Assignee</th><th scope="col">Due</th></tr></thead><tbody>${out.join('')||'<tr><td colspan="6" class="empty">No tasks match.</td></tr>'}</tbody></table></div>`;
+}
+function wireBoard(cardSel,colSel,field,save){
+  document.querySelectorAll(cardSel).forEach(c=>{
+    c.addEventListener('dragstart',e=>{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',c.dataset.id);c.classList.add('dragging');});
+    c.addEventListener('dragend',()=>{c.classList.remove('dragging');document.querySelectorAll(colSel+'.drop').forEach(col=>col.classList.remove('drop'));});});
+  document.querySelectorAll(colSel).forEach(col=>{
+    col.addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='move';col.classList.add('drop');});
+    col.addEventListener('dragleave',e=>{if(!col.contains(e.relatedTarget))col.classList.remove('drop');});
+    col.addEventListener('drop',e=>{e.preventDefault();col.classList.remove('drop');const id=+e.dataTransfer.getData('text/plain');if(id)save(id,col.dataset.key);});});
+}
+
+/* ---------- drawer ---------- */
+function openTask(id){open={type:'task',id};renderDrawer();}
+function openProject(id){open={type:'project',id};renderDrawer();}
+function closeDrawer(){
+  open=null;
+  clearTimeout(window._workspaceDrawerFocusTimer);
+  const d=$('#drawer');d.classList.remove('open');$('#shade').classList.remove('open');
+  const app=$('#app');if(app)app.inert=false;
+  const target=workspaceReturnFocus?.isConnected&&workspaceReturnFocus!==document.body?workspaceReturnFocus:$('#nav .on');
+  target?.focus({preventScroll:true});
+  d.inert=true;d.setAttribute('aria-hidden','true');workspaceReturnFocus=null;
+}
+function renderDrawer(){
+  if(!open)return;
+  const d=$('#drawer'),initial=!d.classList.contains('open');
+  const prior=d.contains(document.activeElement)?document.activeElement?.id:'';
+  if(initial)workspaceReturnFocus=document.activeElement;
+  d.classList.add('open');$('#shade').classList.add('open');
+  d.inert=false;d.tabIndex=-1;d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');d.setAttribute('aria-hidden','false');d.setAttribute('aria-label',`${open.type} details`);
+  d.innerHTML=open.type==='task'?taskDrawer():open.type==='deal'?dealDrawer():projectDrawer();
+  const app=$('#app');if(app)app.inert=true;
+  d.querySelectorAll('[data-task],[data-proj]').forEach(el=>{if(!el.hasAttribute('tabindex')){el.tabIndex=0;el.setAttribute('role','button');}});
+  clearTimeout(window._workspaceDrawerFocusTimer);
+  const focusDrawer=()=>{
+    if(!d.classList.contains('open')||d.contains(document.activeElement))return;
+    (document.getElementById(prior)||$('#workspace-drawer-close')||d).focus({preventScroll:true});
+  };
+  focusDrawer();
+  requestAnimationFrame(focusDrawer);
+  // Chromium may defer visibility/focus until the slide-in completes.
+  window._workspaceDrawerFocusTimer=setTimeout(focusDrawer,210);
+}
+function fieldSel(name,opts,cur,onch){return `<select id="ws-field-${name}" onchange="${onch}">${opts.map(([v,t])=>wsOption(v,t,cur)).join('')}</select>`;}
+function wsField(name,label,control){return `<div class="ws-drawer-field"><label for="ws-field-${name}">${esc(label)}</label>${control}</div>`;}
+function wsDrawerHeading(type,meta){
+  return `<div class="ws-drawer-head"><div><div class="ws-drawer-type">${icon(type==='Task'?'list-checks':type==='Project'?'folder':'users',18)}<span>${type}</span></div>${meta?`<div class="ws-drawer-meta">${meta}</div>`:''}</div><button class="btn ws-close" id="workspace-drawer-close" aria-label="Close details" title="Close (Escape)" onclick="closeDrawer()">${icon('x',19)}</button></div>`;
+}
+function wsDrawerSection(title,body,aside=''){return `<section class="ws-drawer-section"><div class="ch"><h2>${esc(title)}</h2>${aside}</div>${body}</section>`;}
+function taskDrawer(){
+  const t=S.tasks.find(x=>x.id===open.id);if(!t)return wsDrawerHeading('Task','')+wsEmpty('Task not found','It may have been removed.','warning');
+  const set=f=>`act({action:'task_set',id:${t.id},${f}:this.value})`;
+  const k=kids(t),par=t.parent_id?S.tasks.find(x=>x.id===t.parent_id):null,log=S.entries.filter(e=>e.task_id===t.id);
+  return wsDrawerHeading('Task',`#${t.id}${par?` · subtask of <a href="#" onclick="openTask(${par.id});return false">#${par.id}</a>`:''}`)+
+    `<label class="ws-sr" for="ws-field-title">Task title</label><input id="ws-field-title" class="dt" value="${esc(t.title)}" onchange="${set('title')}">
+    <div class="fields ws-drawer-fields">${wsField('status','Status',fieldSel('status',Object.entries(TST),t.status,set('status')))}${wsField('priority','Priority',fieldSel('priority',[[0,'P0 urgent'],[1,'P1 this week'],[2,'P2 normal'],[3,'P3 someday']],t.priority,set('priority')))}
+    ${wsField('assignee','Assignee',`<input id="ws-field-assignee" value="${esc(t.assignee)}" placeholder="Unassigned" onchange="${set('assignee')}">`)}
+    ${wsField('due','Due date',`<input id="ws-field-due" type="date" value="${esc(t.due||'')}" onchange="${set('due')}">`)}
+    ${wsField('project_id','Project',fieldSel('project_id',[['','Inbox'],...S.projects.filter(p=>p.status!=='archive'||p.id===t.project_id).map(p=>[p.id,p.name])],t.project_id,set('project_id')))}
+    ${t.status==='blocked'?wsField('blocked_by','Waiting for',`<input id="ws-field-blocked_by" value="${esc(t.blocked_by)}" onchange="${set('blocked_by')}">`):''}</div>`+
+    wsDrawerSection('Context and acceptance criteria',`<label class="ws-sr" for="ws-field-body">Context and acceptance criteria</label><textarea id="ws-field-body" onchange="${set('body')}">${esc(t.body)}</textarea>`)+
+    wsDrawerSection('Subtasks',`<div class="list">${k.map(taskRow).join('')||'<div class="ws-mini-empty">No subtasks yet.</div>'}</div><form class="quick ws-drawer-quick" onsubmit="event.preventDefault();if(this.t.value.trim())act({action:'task_add',title:this.t.value,parent_id:${t.id},project_id:${t.project_id||'null'}},'Subtask added')"><label class="ws-sr" for="ws-subtask">New subtask</label><input id="ws-subtask" name="t" placeholder="Add subtask" required><button type="submit" class="btn">${icon('plus',16)} Add</button></form>`,`<span class="ws-top-note">${k.filter(x=>x.status==='done').length}/${k.length} complete</span>`)+
+    (log.length?wsDrawerSection('Activity',log.map(entryHtml).join('')):'')+`<div class="ws-drawer-footer">Created ${esc(t.created_at)} by ${esc(t.created_by)}${t.done_at?' · closed '+esc(t.done_at):''}</div>`;
+}
+function projectDrawer(){
+  const p=proj(open.id);if(!p)return wsDrawerHeading('Project','')+wsEmpty('Project not found','It may have been removed.','warning');
+  const set=f=>`act({action:'project_set',id:${p.id},${f}:this.value})`;
+  const ts=S.tasks.filter(t=>t.project_id===p.id),ent=S.entries.filter(e=>e.project_id===p.id).slice(0,12);
+  return wsDrawerHeading('Project',esc(p.path||''))+
+    `<label class="ws-sr" for="ws-field-name">Project name</label><input id="ws-field-name" class="dt" value="${esc(p.name)}" onchange="${set('name')}">
+    <div class="fields ws-drawer-fields">${wsField('status','Status',fieldSel('status',[['active','Active'],['paused','Paused'],['done','Done'],['archive','Archived']],p.status,set('status')))}
+    ${wsField('section','Section',fieldSel('section',Object.entries(SECT),p.section,set('section')))}${wsField('kind','Kind',fieldSel('kind',[['own','Own product'],['client','Client work']],p.kind,set('kind')))}
+    ${p.kind==='client'?wsField('client','Client',`<input id="ws-field-client" value="${esc(p.client)}" onchange="${set('client')}">`):''}</div>`+
+    wsDrawerSection('Summary',`<label class="ws-sr" for="ws-field-summary">Summary</label><textarea id="ws-field-summary" class="ws-summary-edit" onchange="${set('summary')}">${esc(p.summary)}</textarea>`)+
+    wsDrawerSection('Where we left off',`<div class="ws-note">${esc(p.note)||'<span class="faint">Nothing recorded yet.</span>'}</div>`)+
+    wsDrawerSection('Open tasks',`<div class="list">${ts.filter(isOpen).filter(t=>!t.parent_id).map(taskRow).join('')||'<div class="ws-mini-empty">No open tasks.</div>'}</div>`,`<button class="btn sm" onclick="F.project='${p.id}';view='Tasks';closeDrawer();render()">Open board ${icon('arrow-right',16)}</button>`)+
+    wsDrawerSection('Journal',ent.map(entryHtml).join('')||'<div class="ws-mini-empty">No journal entries.</div>')+
+    ((S.mission_control?.missions||[]).some(m=>m.project_id===p.id)?'<div class="ws-drawer-footer">Mission history is protected. Choose Archived above to hide this project without losing checkpoints or evidence.</div>':`<div class="ws-danger"><button class="btn" onclick="if(confirm('Remove this project from Agent HQ? Tasks stay, the folder will not be auto-added again.'))act({action:'project_forget',id:${p.id}},'Removed').then(result=>{if(result)closeDrawer()})">Remove from Agent HQ</button></div>`);
+}
+
+/* ---------- clients ---------- */
+function wsCurrency(value){return String(value||'Unspecified').trim().toUpperCase()||'UNSPECIFIED';}
+function wsMoney(value,currency){const n=Number(value);return esc((Number.isFinite(n)?n:0).toLocaleString('en-US',{maximumFractionDigits:8})+' '+wsCurrency(currency));}
+function wsCurrencyGroups(records){const sums=new Map();for(const r of records){const c=wsCurrency(r.currency),amount=Number(r.amount);if(Number.isFinite(amount))sums.set(c,(sums.get(c)||0)+amount);}return [...sums.entries()].sort(([a],[b])=>a.localeCompare(b));}
+function wsCurrencyTotals(records){return wsCurrencyGroups(records).map(([c,n])=>`<span>${wsMoney(n,c)}</span>`).join('')||'<span>—</span>';}
+function wsDealPayments(d){return S.payments.filter(p=>p.deal_id===d.id);}
+function Clients(){
+  const st=['lead','talk','proposal','won','invoiced','paid',...(workspaceShowLost?['lost']:[])];
+  const dealsOpen=S.deals.filter(d=>!['paid','lost'].includes(d.stage));
+  const received=S.payments.filter(p=>day(p.paid_at)>=shift(-30));
+  const late=dealsOpen.filter(d=>!d.next_action||d.next_at&&d.next_at<S.today);
+  const dc=d=>{
+    const pays=wsDealPayments(d);
+    return `<article class="tc deal" draggable="true" data-id="${d.id}" data-deal="${d.id}" role="button" tabindex="0" aria-label="Open deal ${esc(d.client)}"><div class="ws-deal-title">${esc(d.client)}</div><div class="amt">${wsMoney(d.amount,d.currency)}</div>
+      ${d.title?`<div class="ws-deal-description">${esc(d.title)}</div>`:''}<div class="ws-deal-next">${d.next_action?`${icon('arrow-right',15)}<span>${esc(d.next_action)}${d.next_at?`<span class="ws-deal-date ${d.next_at<S.today?'over':''}">${esc(d.next_at)}</span>`:''}</span>`:!['paid','lost'].includes(d.stage)?`${icon('warning',15)}<span class="over">No next step</span>`:'<span>No next step</span>'}</div>
+      ${pays.length?`<div class="ws-deal-paid"><span>Recorded</span><div>${wsCurrencyTotals(pays)}</div></div>`:''}</article>`;
+  };
+  return `<section class="workspace ws-clients"><div class="top"><div><h1>Clients</h1><p class="muted">Manage relationships, next steps and payment history.</p></div><label class="ws-toggle"><input type="checkbox" ${workspaceShowLost?'checked':''} onchange="workspaceShowLost=this.checked;render()"><span>Show lost deals</span></label></div>
+    ${wsMetrics([['Open deals',dealsOpen.length,'Not paid or lost','users'],['Pipeline',`<div class="ws-money-group">${wsCurrencyTotals(dealsOpen)}</div>`,'Gross deal amounts · by currency','target'],['Received · 30 days',`<div class="ws-money-group">${wsCurrencyTotals(received)}</div>`,'Recorded payments · by currency','check'],['Follow-up needed',late.length,'Overdue or missing next step','clock']])}
+    <form class="quick ws-deal-form" onsubmit="event.preventDefault();addDeal(this)"><div><label for="ws-client">Client</label><input id="ws-client" name="c" placeholder="Client name" required></div><div><label for="ws-deal-amount">Amount</label><input id="ws-deal-amount" name="a" placeholder="0.00" type="number" min="0" step="any"></div><div><label for="ws-deal-currency">Currency</label><input id="ws-deal-currency" name="currency" value="USD" maxlength="5" required></div><div><label for="ws-deal-next">Next step</label><input id="ws-deal-next" name="n" placeholder="Follow up…"></div><div><label for="ws-deal-date">Date</label><input id="ws-deal-date" name="d" type="date"></div><button class="btn primary" type="submit">${icon('plus',17)} Add deal</button></form>
+    <div class="ws-board-heading"><h2>Deal pipeline</h2><span>Drag to move · open a deal to edit</span></div>
+    <div class="board ws-board ws-deal-board" role="region" tabindex="0" aria-label="Client pipeline; scroll horizontally to see stages">${st.map(s=>{const g=S.deals.filter(d=>d.stage===s);return `<section class="col ws-col" data-key="${s}"><h3>${wsStatus(s,STAGE[s])}<span class="ws-col-count">${g.length}</span></h3>${g.length?`<div class="ws-stage-total">${wsCurrencyTotals(g)}</div>`:''}<div class="ws-col-items">${g.map(dc).join('')||'<div class="ws-col-empty">No deals</div>'}</div></section>`;}).join('')}</div>
+    <div class="ws-board-heading ws-payment-heading"><h2>Payments</h2><span>Most recent ${Math.min(S.payments.length,30)}</span></div>
+    <div class="card ws-table-wrap" role="region" tabindex="0" aria-label="Payment history">${S.payments.length?`<table><thead><tr><th scope="col">Date</th><th scope="col">Client</th><th scope="col" class="hm">Note</th><th scope="col" class="right">Amount</th></tr></thead><tbody>${S.payments.slice(0,30).map(p=>`<tr><td class="num">${esc(p.paid_at)}</td><td>${esc(p.client||'')}</td><td class="muted hm">${esc(p.note)}</td><td class="right num">${wsMoney(p.amount,p.currency)}</td></tr>`).join('')}</tbody></table>`:wsEmpty('No payments yet','Recorded payments will appear here.','check')}</div></section>`;
+}
+function dealDrawer(){
+  const d=S.deals.find(x=>x.id===open.id);if(!d)return wsDrawerHeading('Deal','')+wsEmpty('Deal not found','It may have been removed.','warning');
+  const set=f=>`act({action:'deal_set',id:${d.id},${f}:this.value})`;
+  const pays=wsDealPayments(d),mixed=pays.some(p=>wsCurrency(p.currency)!==wsCurrency(d.currency));
+  const samePaid=pays.filter(p=>wsCurrency(p.currency)===wsCurrency(d.currency)).reduce((n,p)=>n+(Number(p.amount)||0),0),left=Math.max(0,Number(d.amount)-samePaid);
+  return wsDrawerHeading('Deal',`#${d.id}`)+`<label class="ws-sr" for="ws-field-client">Client name</label><input id="ws-field-client" class="dt" value="${esc(d.client)}" onchange="${set('client')}">
+    <div class="fields ws-drawer-fields">${wsField('title','Description',`<input id="ws-field-title" value="${esc(d.title)}" placeholder="What is sold" onchange="${set('title')}">`)}
+    ${wsField('stage','Stage',fieldSel('stage',Object.entries(STAGE),d.stage,set('stage')))}${wsField('amount','Amount',`<input id="ws-field-amount" type="number" min="0" step="any" value="${esc(d.amount)}" onchange="${set('amount')}">`)}
+    ${wsField('currency','Currency',`<input id="ws-field-currency" value="${esc(d.currency)}" maxlength="5" ${pays.length?'readonly aria-describedby="ws-currency-lock"':`onchange="${set('currency')}"`}>${pays.length?'<span class="small muted" id="ws-currency-lock">Locked after a recorded payment.</span>':''}`)}
+    ${wsField('next_action','Next step',`<input id="ws-field-next_action" value="${esc(d.next_action)}" placeholder="Call, proposal, follow up…" onchange="${set('next_action')}">`)}
+    ${wsField('next_at','Next step date',`<input id="ws-field-next_at" type="date" value="${esc(d.next_at||'')}" onchange="${set('next_at')}">`)}
+    ${wsField('project_id','Project',fieldSel('project_id',[['','None'],...S.projects.filter(p=>p.status!=='archive'||p.id===d.project_id).map(p=>[p.id,p.name])],d.project_id,set('project_id')))}</div>
+    <div class="ws-deal-balance"><div><span>Recorded payments</span><strong class="ws-money-group">${wsCurrencyTotals(pays)}</strong></div>${mixed?'<div class="ws-deal-mixed"><span class="over">Different currencies in payment history. Reconcile this deal before recording another payment.</span></div>':`<div><span>Remaining in ${esc(wsCurrency(d.currency))}</span><strong>${wsMoney(left,d.currency)}</strong></div>`}</div>`+
+    wsDrawerSection('Payments',`${pays.length?`<div class="ws-table-wrap"><table><thead><tr><th>Date</th><th>Note</th><th class="right">Amount</th></tr></thead><tbody>${pays.map(p=>`<tr><td class="num">${esc(p.paid_at)}</td><td class="muted">${esc(p.note)}</td><td class="right num">${wsMoney(p.amount,p.currency)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="ws-mini-empty">No payments yet.</div>'}
+      <form class="quick ws-drawer-quick" onsubmit="event.preventDefault();if(+this.a.value>0)act({action:'pay',id:${d.id},amount:+this.a.value,note:this.n.value},'Payment recorded')"><label class="ws-sr" for="ws-pay-amount">Amount received</label><input id="ws-pay-amount" name="a" type="number" min="0" step="any" placeholder="Amount (${esc(wsCurrency(d.currency))})" required ${mixed?'disabled':''}><label class="ws-sr" for="ws-pay-note">Payment note</label><input id="ws-pay-note" name="n" placeholder="Note" ${mixed?'disabled':''}><button class="btn primary" type="submit" ${mixed?'disabled':''}>Record</button></form>`)+
+    `<div class="ws-danger"><button class="btn" onclick="act({action:'deal_set',id:${d.id},stage:'lost'},'Marked lost')">Mark lost</button><button class="btn" onclick="if(confirm('Delete this deal and its payments?'))act({action:'deal_delete',id:${d.id}},'Deleted').then(result=>{if(result)closeDrawer()})">Delete</button></div><div class="ws-drawer-footer">Created ${esc(d.created_at)} · updated ${esc(d.updated_at)}</div>`;
+}
+function addDeal(f){const client=f.c.value.trim();const currency=f.currency.value.trim().toUpperCase();if(client&&currency)act({action:'deal_add',client,amount:+f.a.value||0,currency,next_action:f.n.value,next_at:f.d.value,stage:'lead'},'Deal added');}
+
+/* Accessible card activation and modal keyboard movement. */
+const wsDrawerRoot=document.getElementById('drawer');
+if(wsDrawerRoot){wsDrawerRoot.inert=true;wsDrawerRoot.setAttribute('aria-hidden','true');}
+document.addEventListener('keydown',e=>{
+  const d=$('#drawer');
+  if(d?.classList.contains('open')){
+    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeDrawer();return;}
+    if(e.key==='Tab'){
+      const controls=[...d.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]')].filter(el=>el.getClientRects().length);
+      if(controls.length){const first=controls[0],last=controls.at(-1),active=document.activeElement;if(e.shiftKey&&(active===first||!d.contains(active))){e.preventDefault();last.focus();}else if(!e.shiftKey&&(active===last||!d.contains(active))){e.preventDefault();first.focus();}}
+    }
+    if(!e.target.matches('input,textarea,select')&&/^[1-7n]$/.test(e.key)){e.stopPropagation();return;}
+  }
+  if((e.key==='Enter'||e.key===' ')&&e.target.matches('[role="button"][data-task],[role="button"][data-proj],[role="button"][data-deal]')){e.preventDefault();e.stopPropagation();e.target.click();}
+},true);

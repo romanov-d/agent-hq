@@ -18,9 +18,23 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
-from agenthq import core  # noqa: E402
+from agenthq import core, dashboard_catalog  # noqa: E402
 
-PAGE = os.path.join(core.HERE, "dashboard.html")
+# Only these shipped assets may be requested; no URL-to-filesystem mapping.
+DASHBOARD_ASSETS = {
+    "/assets/base.css": ("base.css", "text/css; charset=utf-8"),
+    "/assets/missions.css": ("missions.css", "text/css; charset=utf-8"),
+    "/assets/workspace.css": ("workspace.css", "text/css; charset=utf-8"),
+    "/assets/system.css": ("system.css", "text/css; charset=utf-8"),
+    "/assets/icons.js": ("icons.js", "text/javascript; charset=utf-8"),
+    "/assets/shell.js": ("shell.js", "text/javascript; charset=utf-8"),
+    "/assets/missions.js": ("missions.js", "text/javascript; charset=utf-8"),
+    "/assets/overview.js": ("overview.js", "text/javascript; charset=utf-8"),
+    "/assets/workspace.js": ("workspace.js", "text/javascript; charset=utf-8"),
+    "/assets/system.js": ("system.js", "text/javascript; charset=utf-8"),
+    "/assets/start.js": ("start.js", "text/javascript; charset=utf-8"),
+    "/assets/brand.svg": ("brand.svg", "image/svg+xml; charset=utf-8"),
+}
 PORT = int(os.environ.get("AGENTHQ_PORT", 7788))
 
 
@@ -161,10 +175,18 @@ class Handler(BaseHTTPRequestHandler):
                 conn.execute("BEGIN")
                 st = core.state(conn)
                 st["mission_control"] = dashboard_missions(conn)
+            st["capabilities"] = dashboard_catalog.snapshot(db_read=True)
             return self._send(200, st)
         if path in ("/", "/index.html"):
-            with open(PAGE, "rb") as f:
-                return self._send(200, f.read(), "text/html; charset=utf-8")
+            page = dashboard_catalog.read_packaged(("agenthq", "dashboard.html"), 512 * 1024)
+            if page is not None:
+                return self._send(200, page, "text/html; charset=utf-8")
+        if path in DASHBOARD_ASSETS:
+            filename, ctype = DASHBOARD_ASSETS[path]
+            asset = dashboard_catalog.read_packaged(("agenthq", "dashboard", filename),
+                                                     512 * 1024)
+            if asset is not None:
+                return self._send(200, asset, ctype)
         self._send(404, {"error": "not found"})
 
     def do_POST(self):

@@ -12,7 +12,7 @@ from contextlib import closing
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
 from agenthq import core  # noqa: E402
 
-SERVER = {"name": "agent-hq", "version": "0.4.0"}
+SERVER = {"name": "agent-hq", "version": "0.5.0"}
 ACTOR = "codex"
 
 

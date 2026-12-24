@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0 — 2026-12-25
+
+- Redesign all eleven local dashboard views with responsive navigation, tonal surfaces, original Interlock identity and locally bundled Phosphor Bold icons.
+- Add a read-only catalog of bundled tools, skills and hooks, local presence checks, and an interactive view of the recorded Crash Lab historical example.
+- Preserve explicit CLI execution gates and local-only dashboard; distinguish local checks and stored records from connected permissions or live processes.
+- Strengthen bundled security-pass and UI-design workflows with evidence-based acceptance and optional tooling guidance.
+- Replace obsolete provider-specific pricing defaults with opt-in normalized historical estimates; existing records and Git history remain intact.
+- Refresh the repository documentation, architecture diagrams, dashboard screenshots and original brand assets.
+
 ## 0.4.0 — 2026-12-25
 
 - Add Crash Lab to rehearse pinned producer and consumer revisions against explicit compatibility cases, including mixed-version combinations.

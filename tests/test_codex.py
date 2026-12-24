@@ -100,7 +100,7 @@ class Codex(Base):
         c.execute("INSERT INTO sessions(session_id,cwd,started_at) VALUES('legacy','/tmp/project','2026-01-01')")
         c.commit();c.close()
         c=self.core.connect(path)
-        self.assertEqual(c.execute("SELECT provider FROM sessions WHERE session_id='legacy'").fetchone()[0],"claude")
+        self.assertEqual(c.execute("SELECT provider FROM sessions WHERE session_id='legacy'").fetchone()[0],"legacy")
         self.assertIn("turn_id",{r[1] for r in c.execute("PRAGMA table_info(entries)")})
         self.assertEqual(c.execute("SELECT value FROM meta WHERE key='schema'").fetchone()[0],self.core.SCHEMA_VERSION)
         c.close()

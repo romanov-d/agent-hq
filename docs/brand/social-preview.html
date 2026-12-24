@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent HQ — Crash Lab social preview</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { width:1280px; height:640px; margin:0; overflow:hidden; }
+  body { background:#15171b; color:#f5f6f7; font-family:Geist,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+  main { width:100%; height:100%; padding:46px 56px 38px; display:flex; flex-direction:column; }
+  header { display:flex; align-items:center; gap:15px; height:42px; }
+  header img { width:196px; height:auto; display:block; }
+  .divider { height:26px; width:1px; background:#3a3f48; }
+  header span { font-size:19px; font-weight:550; color:#bfc7d9; letter-spacing:-.3px; }
+  h1 { font-size:72px; line-height:1.04; letter-spacing:-3.8px; font-weight:650; margin:25px 0 13px; }
+  .caption { color:#b0b7c4; font-size:21px; line-height:1.4; margin:0; letter-spacing:-.25px; }
+  .caption strong { color:#dce1ea; font-weight:620; }
+  /* A crop of the actual checked-in 1440 × 1100 report. The matrix bounds
+     are x=116..1324, y=544..829. The report image is scaled uniformly;
+     no cell, status, value or revision label is recreated or altered. */
+  .matrix { position:relative; width:1168px; height:276px; overflow:hidden; margin-top:28px; border-radius:12px; background:#171b1e; }
+  .matrix img { display:block; position:absolute; width:1440px; height:1100px; transform:scale(.9668874172); transform-origin:top left; left:-112.15894px; top:-526.0px; }
+  footer { margin-top:auto; display:flex; justify-content:space-between; align-items:center; gap:24px; padding-top:19px; color:#aeb6c5; }
+  .note { font-size:15px; letter-spacing:-.1px; }
+  .demo { color:#a9bcff; font-size:16px; font-weight:600; }
+</style>
+</head>
+<body>
+<main>
+  <header><img src="wordmark-inverse.svg" alt="Agent HQ"><span class="divider" aria-hidden="true"></span><span>Crash Lab</span></header>
+  <h1>Green tests. Broken users.</h1>
+  <p class="caption">A real release regression: <strong>MarkupSafe × Jinja</strong></p>
+  <div class="matrix"><img src="../img/crash-lab-history.png" alt="Actual recorded historical compatibility matrix: the producer smoke checks pass; three combinations pass and one is incompatible."></div>
+  <footer><span class="note">Historical reproduction · Pallets issue #1596</span><span class="demo">Offline demo · No account or API key</span></footer>
+</main>
+</body>
+</html>

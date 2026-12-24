@@ -151,7 +151,7 @@ for client, title, amt, stage, nxt, nd, slug in D:
     if stage == "invoiced":
         core.pay(conn, did, 6000, "Deposit")
 conn.execute("UPDATE payments SET paid_at = ?", (d(-9),))
-# Fake transcripts so the agent-cost views have numbers. Use with AGENTHQ_TRANSCRIPTS.
+# Explicit synthetic historical observations and pricing fixture (not live billing).
 tdir = os.path.splitext(core.db_path())[0] + "-transcripts"
 os.makedirs(tdir, exist_ok=True)
 weights = {"ledgerly": 5, "northwind-site": 4, "fitpulse": 4, "lantern": 3, "orbit-bot": 2,
@@ -165,11 +165,18 @@ with open(os.path.join(tdir, "demo.jsonl"), "w") as f:
                 f.write(core.json.dumps({
                     "timestamp": (datetime.now() - timedelta(days=ago)).strftime("%Y-%m-%dT12:00:00Z"),
                     "cwd": f"/Users/demo/code/{slug}",
-                    "message": {"id": f"m{n}", "model": "claude-sonnet-5-5", "usage": {
+                    "message": {"id": f"m{n}", "model": "synthetic-fixture-model", "usage": {
                         "input_tokens": random.randint(200, 3000), "output_tokens": random.randint(300, 4000),
                         "cache_read_input_tokens": random.randint(20000, 160000),
                         "cache_creation_input_tokens": random.randint(0, 20000)}}}) + "\n")
-print(f"Demo transcripts: AGENTHQ_TRANSCRIPTS='{tdir}/*.jsonl'")
+price_fixture = os.path.join(tdir, "fixture-prices.json")
+with open(price_fixture, "w") as f:
+    core.json.dump({"_note": "Fictional demo rates only; not a real provider.",
+                    "models": {"synthetic-fixture-model": {
+                        "input_tokens": 2.0, "output_tokens": 10.0,
+                        "cache_read_input_tokens": 0.2, "cache_creation_input_tokens": 2.5
+                    }}}, f, indent=2)
+print(f"Demo cost (synthetic only): AGENTHQ_TRANSCRIPTS='{tdir}/*.jsonl' AGENTHQ_PRICES='{price_fixture}'")
 for pid in ids.values():
     conn.execute("UPDATE projects SET updated_at = ? WHERE id = ?", (ts(random.randint(0, 9)), pid))
 conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('welcomed', 'demo')")

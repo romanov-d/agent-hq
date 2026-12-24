@@ -93,13 +93,28 @@ class Core(Base):
         from datetime import datetime
         line = {"timestamp": datetime.now().strftime("%Y-%m-%dT10:00:00Z"),
                 "cwd": os.path.join(os.path.realpath(self.repo), "src"),
-                "message": {"id": "m1", "model": "claude-sonnet-5-5",
+                "message": {"id": "m1", "model": "synthetic-fixture-model",
                             "usage": {"input_tokens": 1_000_000, "output_tokens": 0}}}
         with open(os.path.join(self.tmp.name, "tr", "a.jsonl"), "w") as f:
             f.write(json.dumps(line) + "\n" + json.dumps(line) + "\n")   # duplicate id counted once
-        c = self.core.agent_cost(self.conn)
-        self.assertEqual(c["calls"], 1)
-        self.assertEqual(c["by_project"][str(p["id"])], c["total"])
+        pricing = os.path.join(self.tmp.name, "fixture-prices.json")
+        with open(pricing, "w") as f:
+            json.dump({"models": {"synthetic-fixture-model": {"input_tokens": 2.0}}}, f)
+        c = self.core.agent_cost(self.conn, pricing=pricing)
+        self.assertEqual((c["calls"], c["priced_calls"], c["unpriced_calls"]), (1, 1, 0))
+        self.assertEqual(c["by_project"][str(p["id"])], 2.0)
+        self.assertEqual(c["total"], 2.0)
+
+        # No default model rate; a missing positive usage bucket is also unpriced.
+        from unittest.mock import patch
+        with patch.dict(os.environ, {"AGENTHQ_PRICES": ""}):
+            unpriced = self.core.agent_cost(self.conn)
+        self.assertEqual((unpriced["calls"], unpriced["priced_calls"], unpriced["unpriced_calls"]), (1, 0, 1))
+        self.assertEqual(unpriced["by_project"], {})
+        with open(pricing, "w") as f:
+            json.dump({"models": {"synthetic-fixture-model": {"output_tokens": 10.0}}}, f)
+        partial = self.core.agent_cost(self.conn, pricing=pricing)
+        self.assertEqual((partial["priced_calls"], partial["unpriced_calls"]), (0, 1))
 
 
 class Hooks(Base):
@@ -188,7 +203,11 @@ class Plugin(unittest.TestCase):
                   ".agents/plugins/marketplace.json"):
             with open(os.path.join(ROOT, f), encoding="utf-8") as fh:
                 json.load(fh)
-        for f in (".claude-plugin", ".mcp.json", "hooks/prompt.py", "hooks/hooks.json", "commands"):
+        # The current distribution uses the unified package manifest, not
+        # abandoned vendor-specific hidden plugin directories.
+        self.assertFalse([name for name in os.listdir(ROOT)
+                          if name.startswith(".") and name.endswith("-plugin")])
+        for f in (".mcp.json", "hooks/prompt.py", "hooks/hooks.json", "commands"):
             self.assertFalse(os.path.exists(os.path.join(ROOT, f)), f)
 
 

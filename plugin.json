@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "agent-hq",
-  "version": "0.4.0",
-  "description": "Local-first Codex missions and Crash Lab: rehearse pinned cross-repository changes and verify results.",
+  "version": "0.5.0",
+  "description": "Local Codex mission control: recover interrupted work, verify exact commits, and rehearse breaking releases across Git revisions.",
   "author": {
     "name": "Denis Romanov"
   },

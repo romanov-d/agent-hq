@@ -13,7 +13,7 @@ The project is picked from the current folder, so most commands need no -p.
   agent-hq p ls | agent-hq p add [PATH] | agent-hq p set SLUG --status done --section game ...
   agent-hq scan [ROOT ...] [--add]   find project folders on disk
   agent-hq d add CLIENT AMOUNT [--stage talk] | agent-hq d move ID STAGE | agent-hq d pay ID AMOUNT
-  agent-hq cost [--days 30]          historical provider cost, per project
+  agent-hq cost [--transcripts GLOB] [--pricing FILE] [--days 30]  opt-in historical estimate
   agent-hq ui [--port 7788]          open the dashboard
   agent-hq crash-lab run MANIFEST --allow-execute [--report NEW.json] [--html NEW.html]
   agent-hq doctor                    check the installation
@@ -182,9 +182,16 @@ def cmd_d_pay(conn, args):
 
 
 def cmd_cost(conn, args):
-    c = core.agent_cost(conn, args.days)
+    c = core.agent_cost(conn, args.days, transcripts=args.transcripts, pricing=args.pricing)
     names = {str(r["id"]): r["slug"] for r in conn.execute("SELECT id, slug FROM projects")}
-    print(f"{C['b']}${c['total']:,.2f}{C['r']} on {c['calls']:,} model calls, last {args.days} days")
+    print(f"{c['calls']:,} historical observations in the last {args.days} days "
+          f"({c['priced_calls']:,} priced, {c['unpriced_calls']:,} unpriced)")
+    if not c["priced_calls"]:
+        print("No cost estimate available. Supply explicit normalized usage and pricing; no rates are bundled.")
+        return
+    print(f"{C['b']}${c['total']:,.2f}{C['r']} estimated known-price subtotal (not actual billing)")
+    if c["unpriced_calls"]:
+        print("Subtotal excludes unpriced observations; the total spend is unknown.")
     for pid, usd in sorted(c["by_project"].items(), key=lambda x: -x[1])[:20]:
         print(f"  ${usd:>9,.2f}  {names.get(pid, pid)}")
 
@@ -529,7 +536,9 @@ def main():
     x.add_argument("--note")
     x.set_defaults(fn=cmd_d_pay)
 
-    c = sub.add_parser("cost", help="agent spend per project")
+    c = sub.add_parser("cost", help="explicit historical cost estimates, not billing")
+    c.add_argument("--transcripts", help="glob of normalized usage exports (or AGENTHQ_TRANSCRIPTS)")
+    c.add_argument("--pricing", help="JSON file of explicit rates (or AGENTHQ_PRICES)")
     c.add_argument("--days", type=int, default=30)
     c.set_defaults(fn=cmd_cost)
 

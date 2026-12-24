@@ -2,56 +2,197 @@
 
 # Agent HQ
 
-**A green library may still break its consumers. Rehearse a release before shipping it.**
+**Keep the work. Prove what ships.**
 
-Agent HQ gives Codex users two local ways to check work instead of trusting an agent's summary: rehearse a change against its downstream consumers with Crash Lab, and verify or recover agent work using Git checkpoints. No hosted account is needed for HQ itself.
+Agent HQ is a local control plane for Codex. It makes two difficult parts of agent-assisted development inspectable: continuing interrupted coding work from committed checkpoints, and checking whether a new library or API revision actually works with its downstream consumers.
 
-## Crash Lab: see a downstream break before release
+It runs on your machine, in your Git repositories, with your Codex CLI. The local dashboard and both reproducible demos require no hosted HQ account or model API key.
 
-A producer passes its own smoke test. Its new output may nevertheless break a consumer that depends on the old behavior. Crash Lab runs the producer and consumer revisions together, including mixed-version deployments. It shows the exact input and output where a declared contract fails.
+[Quickstart](#try-it-without-an-account) · [Connect Codex](#connect-your-own-codex-cli) · [Run a mission](#run-a-mission) · [Crash Lab](#rehearse-a-breaking-release) · [Dashboard gallery](docs/dashboard.md) · [Architecture](docs/architecture.md)
 
-From a clean checkout, with Python 3.8+ and Git on macOS or Linux:
+![Agent HQ overview: a local view of missions, project activity and recorded work](docs/img/dashboard-overview.png)
 
-```bash
-git clone https://github.com/romanov-d/agent-hq
-cd agent-hq
-python3 demo/crash_lab_demo.py
-```
+*Actual dashboard with fictional projects, example task records and synthetic mission state. The UI is not a model benchmark, live process monitor, or hosted account manager.*
 
-This is a fictional release scenario, with **real Git revisions, real local executable checks and intentionally breaking and compatible variants**. No AI model writes the fix in this demo. All outcomes are computed from the materialized Git commit snapshots; no sign-in, API calls or credentials are required.
+## Why Agent HQ exists
 
-Keep the run to inspect its JSON and self-contained HTML report:
+An agent can stop halfway through a change. Another agent needs to know what survives, which task it owns, and what actually passed. A library can pass its own tests but break consumers that have not upgraded yet.
 
-```bash
-DEMO_ROOT="$(mktemp -d)/run"
-python3 demo/crash_lab_demo.py --keep "$DEMO_ROOT"
-```
+| Instead of | Agent HQ records |
+|---|---|
+| Reconstructing partial work from chat | A Git checkpoint and a scoped handoff for a new attempt |
+| Agents competing for or overwriting the same task | Atomic claims, bounded workers and separate Git worktrees |
+| Treating an agent's “done” as a passing result | Review state, an explicit check plan, and evidence bound to the exact commit |
+| Assuming a green library is a safe release | Producer/consumer compatibility results for declared inputs and pinned Git revisions |
 
-![Crash Lab compatibility matrix: 12 comparisons, 10 passed, 2 mismatches, no execution errors](docs/img/crash-lab.png)
+## Try it without an account
 
-Actual report from the fictional release demo. All three producer smoke tests pass. The mixed-version checkout combinations fail; both consumers pass with the compatible revision. These counts describe the fixture, not model performance.
-
-[Inspect the counterexample and both passing remedies](docs/img/crash-lab-remedies.png).
-
-The report distinguishes a contract mismatch from a check that could not execute. Compare actual and expected values, the producer/consumer revisions, and the compatible variant against the same cases. A passing cell is evidence for that combination and the declared inputs, not a proof of universal compatibility.
-
-Bring your own known, trusted Git revisions and an explicit compatibility contract. Start with the old and candidate producer and an existing consumer; when you have a fix or consumer migration, add those revisions and rerun. See [Crash Lab's guide and manifest](docs/crash-lab.md).
-
-**A real historical regression:** the optional [MarkupSafe / Jinja rehearsal](docs/crash-lab.md#reproduce-a-historical-release-regression) also reproduced a known missing-symbol error on pinned upstream source: three passing version combinations and one mismatch. It checks a single fixed rendering case, not the complete historical release or its security. [Historical matrix](docs/img/crash-lab-history.png) · [Measured JSON](docs/examples/jinja-markupsafe/report.json).
-
-## See an agent task fail, recover, and pass
-
-Each mission attempt gets its own Git worktree. If a worker stops, another can start from a checkpoint. Returning successfully moves the task to **review**; only passing the declared checks on that exact commit marks it **verified**.
-
-From a clean checkout, with Python 3.8+ and Git on macOS or Linux:
+Use Python 3.8+ and Git on macOS or Linux. Agent HQ itself uses the Python standard library. Node 24 is optional for the Node proof checks (included in CI). Clone this repository, then run either demo:
 
 ```bash
 git clone https://github.com/romanov-d/agent-hq
 cd agent-hq
 python3 demo/mission_demo.py
+python3 demo/crash_lab_demo.py
 ```
 
-The example intentionally interrupts a worker after its first edit. The next attempt inherits that edit but fails a real unit test. The third fixes it. Look for two different commit IDs in the evidence (exit codes 1 and 0), then the result of six concurrent workers claiming one job. The worker is a tiny **fixture**, not an AI model; the subprocesses, Git checkouts, SQLite claims, checks and timings are real. No sign-in, API calls or credentials. To inspect the result in the dashboard:
+Both demos are local, executable exercises rather than prerecorded output. They use fictional input and handwritten workers or variants; no AI model, API calls or credentials are involved. They assert the outcomes themselves and fail if those outcomes change.
+
+To explore the actual dashboard in a separate disposable database:
+
+```bash
+DEMO_ROOT="$(mktemp -d)"
+AGENTHQ_DB="$DEMO_ROOT/demo.db" python3 demo/seed.py
+AGENTHQ_DB="$DEMO_ROOT/demo.db" bin/agent-hq ui
+```
+
+Open [http://127.0.0.1:7788](http://127.0.0.1:7788). For the interruption/recovery demo's measured attempt history instead of the fictional dashboard data, use the [mission demo instructions](#inspect-the-recovery-demo).
+
+## What the system consists of
+
+```text
+                      YOUR MACHINE
+    +----------------------+  +----------------------+
+    | Codex session        |  | Developer terminal   |
+    | Project + skills     |  | agent-hq CLI         |
+    +----+-------------+---+  +-----------+----------+
+         |             |                  |
+      lifecycle    scoped MCP      project operations
+        hooks        tools                |
+         |             |                  |
+         +-------------+------------------+
+                       |
+                       v
+        +----------------------------------+
+        | Local SQLite ledger              |
+        | projects / tasks / journal       |
+        | missions / attempts / proof       |
+        +----------------+-----------------+
+                         |
+                     JSON state
+                         |
+                         v
+        +----------------------------------+
+        | Local dashboard :7788            |
+        | inspect / organize / requeue     |
+        | tools / skills / access catalog  |
+        +----------------------------------+
+
+    EXPLICIT CLI EXECUTION (separate from dashboard controls)
+
+    mission run / supervise  ---> Codex + isolated Git worktrees
+    mission verify           ---> exact-commit check runner
+    crash-lab run            ---> pinned snapshots + probes
+                             ---> JSON / standalone HTML report
+```
+
+Mission launches and independent verification are operator-authorized CLI operations. Crash Lab is a separate runner for compatibility evidence; it does not depend on the mission database. The dashboard can organize project records and requeue mission tasks, but it does not run code, grant model access or execute browser-selected files.
+
+| Component | What it does |
+|---|---|
+| [Mission control](docs/architecture.md#mission-runtime) | Dependent task queue, current recorded claims, worktree checkpoints, retries and evidence |
+| [Crash Lab](docs/crash-lab.md) | Rehearses a producer release against old and new consumer revisions and returns the exact failing input and output |
+| [Workspace](docs/dashboard.md#workspace) | Persistent projects, board/list tasks, journal, recorded sessions, deals and recorded payments |
+| [Capabilities & access](docs/dashboard.md#tools) | Actual packaged MCP tools, hooks, local presence checks and recorded historical compatibility evidence |
+| [Eight bundled skills](#skills) | Workflow guidance from task planning and debugging through review, security and release rehearsal |
+
+See the [component architecture and execution boundaries](docs/architecture.md) for the module-level map.
+
+## Connect your own Codex CLI
+
+Install and authenticate the official [Codex CLI](https://developers.openai.com/codex/cli/) separately. Keep the cloned Agent HQ repository in a stable location because the local MCP server and hooks refer to its files.
+
+**Option A: managed installation** (from the Agent HQ checkout):
+
+```bash
+bin/agent-hq install
+bin/agent-hq doctor
+```
+
+Restart Codex, review the local hooks with `/hooks`, and enable only the integration you trust. To remove Agent HQ's managed registrations use `bin/agent-hq uninstall`; this keeps the local database and unrelated config.
+
+**Option B: local marketplace plugin**, if supported by your Codex CLI. Use this *instead* of Option A; installing both can run hooks twice.
+
+```bash
+codex plugin marketplace add "$PWD"
+codex plugin add agent-hq@agent-hq-local
+```
+
+Restart and review the hooks. The dashboard's Access page reports only local executable/receipt presence. `doctor` checks the local MCP handshake, not authentication, model quotas or permission to launch jobs.
+
+### Point Agent HQ at a project
+
+From the Agent HQ checkout, save the CLI path and register your actual trusted Git root:
+
+```bash
+HQ="$PWD/bin/agent-hq"
+PROJECT="/absolute/path/to/your/repository"
+"$HQ" p add "$PROJECT"
+```
+
+The command returns the project's slug and registered path. Use that slug below (`-p SLUG`) to select the project explicitly. Open a Codex session from the project directory; the SessionStart hook supplies its project briefing. MCP tools use that explicit project slug (or an operator-bound project when configured). The local ledger records tasks, results and decisions so the next session has a starting point.
+
+```bash
+cd "$PROJECT"
+codex
+```
+
+## Run a mission
+
+A *mission* is a goal with task dependencies and recorded checks. A task may have several attempts; an attempt's committed checkpoint and its verified evidence are different things.
+
+```text
+                +-----------+
+                |  QUEUED   | <--------------------+
+                +-----+-----+                      |
+                      | atomic claim               | explicit
+                      v                            | requeue
+                +-----------+                      |
+                |  RUNNING  | -- interrupted ------+
+                | worktree  | -- blocked / failed -+
+                +-----+-----+                      |
+                      | committed checkpoint       |
+                      v                            |
+                +-----------+       failed check   |
+                |  REVIEW   | ---------------------+
+                +-----+-----+
+                      | authorized checks pass
+                      v on the recorded commit
+                +-----------+
+                | VERIFIED  |
+                +-----------+
+```
+
+Commit the intended starting files first. The runner pins project HEAD on the first run, not when the mission is created. Set `SLUG` to the registered project slug and use the actual IDs printed by the `create` and `add` commands for `MISSION` and `TASK`.
+
+```bash
+"$HQ" -p "$SLUG" mission create 'Repair the failing regression'
+"$HQ" -p "$SLUG" mission add "$MISSION" 'Fix the failing unit test' \
+  --check '["python3","-m","unittest","discover","-s","tests"]'
+"$HQ" -p "$SLUG" mission run "$MISSION" --owner dev-1 \
+  --project-root "$PROJECT" --worktree-root "$HOME/agent-hq-worktrees" \
+  --allow-execute
+"$HQ" -p "$SLUG" mission verify "$TASK" --allow-execute
+"$HQ" -p "$SLUG" mission list "$MISSION"
+```
+
+Real runs consume your own Codex quota. Keep the worktree root **outside** the project and reuse it across attempts. Inspect the checks and repositories before authorizing runtime execution; this example requires a tracked Python unittest suite.
+
+### Run independent tasks in parallel
+
+```bash
+"$HQ" -p "$SLUG" mission supervise "$MISSION" --owner team --workers 3 \
+  --project-root "$PROJECT" --worktree-root "$HOME/agent-hq-worktrees" \
+  --max-launches 6 --allow-execute
+```
+
+The supervisor supports up to six workers. A launch limit bounds attempts, not tokens or provider cost. Each ready task receives one fenced lease and a separate worktree. Add `--depends-on PREVIOUS_TASK_ID` when creating a dependent task. Its prerequisite must be verified; verified dependencies are integrated in the dependent checkout, and conflicts block the attempt for inspection instead of being silently resolved.
+
+Without `--allow-verify`, attempts stop in review. Only add that flag after reviewing and trusting the required checks. A valid lease is not proof of process liveness. If a disappeared worker's lease expires, `mission expire "$MISSION"` records interruption; `mission requeue "$TASK"` makes an eligible task claimable again, without starting it. No infinite retries, automatic push or merge into the project's primary branch.
+
+On retry, a new attempt starts from the task's **last saved commit**, not its original chat or unsaved process state. A killed process may leave uncommitted edits outside the recorded checkpoint. The checker supports tracked Python unittests, Git whitespace checks and Node built-in tests; it does not install dependencies or provide a general shell endpoint. A green check attests to that plan and commit, not total correctness or security.
+
+### Inspect the recovery demo
 
 ```bash
 DEMO_DIR="$(mktemp -d)/run"
@@ -59,131 +200,104 @@ python3 demo/mission_demo.py --keep "$DEMO_DIR"
 AGENTHQ_DB="$DEMO_DIR/missions.db" bin/agent-hq ui
 ```
 
-![Three attempts for the counter task: interrupted, failed proof, verified](docs/img/mission-dark.png)
+The first synthetic worker is interrupted, the second fails a real unittest, and the third verifies on a different commit. The same demo separately checks a race between six workers claiming one task. The measured outcome is a coordination check, not an AI model performance result.
 
-Actual local dashboard, fictional project and workers. The capture adds synthetic queue items to the single-task demo: two workers have valid leases and one lease has expired. A lease is not proof that its process is alive.
+[Mission dashboard](docs/img/mission-dark.png) · [Light view](docs/img/mission-light.png) · [Recovery inspector](docs/img/mission-recovery.png) · [Worker claims](docs/img/mission-workers.png)
 
-[Mobile/light mode](docs/img/mission-light.png) · [Recovery inspector](docs/img/mission-recovery.png) · [Worker claims](docs/img/mission-workers.png)
+## Rehearse a breaking release
 
-## Connect your own Codex CLI
-
-Install and authenticate the official [Codex CLI](https://developers.openai.com/codex/cli/) separately. Keep this checkout in a stable location; the local MCP server and hooks refer to its files.
-
-```bash
-bin/agent-hq install
-bin/agent-hq doctor
-```
-
-Review the local hooks in Codex using `/hooks` after restart. Start a new session in a repository. To remove this checkout's managed registrations use `bin/agent-hq uninstall`; this preserves the local database and unrelated config.
-
-**Alternative: install the plugin and bundled skills.** If your Codex CLI supports local marketplaces, use this **instead of** the managed install, not in addition:
-
-```bash
-codex plugin marketplace add "$PWD"
-codex plugin add agent-hq@agent-hq-local
-```
-
-Restart and review the hooks. The two routes register the same integration; using both can run hooks twice.
-
-## Run a mission in a trusted project
-
-Register the Git checkout with `bin/agent-hq p add /absolute/path/to/project`. Set `PROJECT` to that absolute path and `SLUG` to its registered project slug. Use the actual IDs printed by create/add for `MISSION` and `TASK` below.
-
-```bash
-bin/agent-hq -p "$SLUG" mission create 'Repair the failing regression'
-bin/agent-hq -p "$SLUG" mission add "$MISSION" 'Fix the failing unit test' \
-  --check '["python3","-m","unittest","discover","-s","tests"]'
-bin/agent-hq -p "$SLUG" mission run "$MISSION" --owner dev-1 \
-  --project-root "$PROJECT" --worktree-root "$HOME/agent-hq-worktrees" --allow-execute
-bin/agent-hq -p "$SLUG" mission verify "$TASK" --allow-execute
-bin/agent-hq -p "$SLUG" mission list "$MISSION"
-```
-
-Use a worktree root **outside** the project and reuse it across attempts. Real runs consume your own Codex quota. Commit your intended starting files first. The runner pins the project HEAD when a mission is first run, not when it is created. Independent first attempts then use that pinned base; later changes to your primary branch are not silently included. On a retry, the runner uses the **last saved checkpoint**, not the previous conversation or uncommitted edits from a killed process.
-
-- **Dependencies:** add `--depends-on PREVIOUS_TASK_ID` to a new task. A prerequisite must be verified before the dependent task is claimable. Its verified changes are integrated in the dependent attempt's isolated checkout; conflicts block the attempt for inspection instead of being silently resolved. This does not merge back to your project's branch.
-- **Recovery:** if a worker fails or is interrupted, inspect the checkpoint, then `bin/agent-hq -p "$SLUG" mission requeue "$TASK"` and run again. For a disappeared worker, wait for its lease to lapse, then use `bin/agent-hq -p "$SLUG" mission expire "$MISSION"` before requeue. An active lease is not taken away. No automatic push, merge to your main branch or infinite retries.
-- **Proof:** inspect a trusted checkout before authorizing tests; a test in a repository is executable code. A passed check is evidence for that check and commit, not proof of overall correctness or a security audit. The checker supports Python unittest, Git whitespace checks and Node built-in tests (for example `["node","--test","tests/example.test.js"]` for a tracked test file). It does not install dependencies or execute arbitrary shell commands.
-- **Performance:** the demo proves specific handoff and verification behavior locally. There is no model-backed speedup or cost benchmark in this release.
-
-### Run several ready tasks
-
-Start one local supervisor instead of launching one worker command per task:
-
-```bash
-bin/agent-hq -p "$SLUG" mission supervise "$MISSION" --owner team --workers 3 \
-  --project-root "$PROJECT" --worktree-root "$HOME/agent-hq-worktrees" \
-  --max-launches 6 --allow-execute
-```
-
-This authorizes up to three concurrent worker processes, not unlimited retries. Without `--allow-verify`, completed changes wait in review. Only add `--allow-verify` if you have already reviewed and trust the repository's checks. Decreasing the launch limit bounds attempts, not tokens or provider cost.
-
-## What you get
-
-- Local release rehearsal with an exact-revision compatibility matrix, executed cases and JSON/HTML evidence.
-- Persistent SQLite project memory, with a briefing at session start.
-- Shared task board with subtasks, blockers, review states and atomic claims to prevent agents from claiming the same open task.
-- Session and turn-scoped result journaling; repeated hook events are deduplicated.
-- A local dashboard with projects, board/list, client pipeline, agent sessions and journal. Light and dark themes.
-- Eight reusable skills for planning, debugging, review, UI, shipping, security, HQ coordination and [Crash Lab](skills/crash-lab/SKILL.md) release rehearsal. See [skills](skills/); load the relevant skills in your agent environment.
-- MCP tools and a CLI; no hosted service or database account required.
-
-## How it works
+A producer passes its own smoke tests, but its latest response shape is incompatible with a downstream checkout. Testing old/new combinations also catches a migrated consumer that cannot roll back to the old producer.
 
 ```text
-Codex sessions ── hooks ─────┐
-               └─ MCP tools ─┼─ local SQLite ─ dashboard :7788
-Other agents ──── CLI ───────┘
+                       PINNED PRODUCER REVISIONS
+                    old          candidate       compatible
+                  +-------------+-------------+-------------+
+ Old checkout     |    PASS     |  MISMATCH   |    PASS     |
+                  +-------------+-------------+-------------+
+ New checkout     |  MISMATCH   |    PASS     |    PASS     |
+                  +-------------+-------------+-------------+
+
+ A failed cell has actual input, expected output, observed result
+ and the producer/consumer commit SHAs. A passing cell is measured
+ evidence for that case, not a universal compatibility guarantee.
 ```
 
-| Hook | Behavior |
+The synthetic demo actually executes all declared combinations, including an unaffected reporting consumer as a control. All three producer smoke tests pass. Across the two consumers, it measures **10 passing and 2 incompatible combinations**, no execution errors. The candidate breaks the old checkout; the compatible revision restores both versions. Both variants are handwritten, not AI-generated fixes.
+
+![Crash Lab compatibility matrix from the synthetic release demo](docs/img/crash-lab.png)
+
+[Inspect the actual counterexample and both passing remedies](docs/img/crash-lab-remedies.png).
+
+Keep the demo outputs for independent review:
+
+```bash
+DEMO_ROOT="$(mktemp -d)/run"
+python3 demo/crash_lab_demo.py --keep "$DEMO_ROOT"
+```
+
+For your own trusted repositories, describe old and candidate producer versions, consumer revisions, Python adapters and contractual examples in a [manifest](docs/crash-lab.md#describe-your-own-compatibility-case). A proposed compatible revision or migrated consumer is optional. Crash Lab does not fabricate a fix or change your code.
+
+```bash
+bin/agent-hq crash-lab run release.json --allow-execute \
+  --report release-result.json --html release-result.html
+```
+
+CLI exit codes: `0` all declared checks pass, `1` measured mismatch, `2` execution/input/authorization error. No output file is overwritten.
+
+**Historical case, not a simulation:** the optional rehearsal of the MarkupSafe `soft_unicode` import failure against Jinja uses pinned genuine upstream source with additive local test probes. It measured three passing combinations and one expected mismatch for a single benign rendering case; both producer smoke checks passed. This is not a security or full-release evaluation.
+
+[Reproduction guide](docs/crash-lab.md#reproduce-a-historical-release-regression) · [Historical matrix](docs/img/crash-lab-history.png) · [Recorded JSON report](docs/examples/jinja-markupsafe/report.json) · [Source provenance](docs/examples/jinja-markupsafe/provenance.json)
+
+## Skills
+
+Agent HQ ships eight reusable workflow instructions. The Skills page displays the bundled text; reading it does not activate a skill or establish that a model followed it. Use the relevant skill in your Codex environment.
+
+| Skill | When to use |
 |---|---|
-| SessionStart | Registers the repository and supplies project briefing; resumes without duplicate session rows. |
-| UserPromptSubmit | Supplies the project/session/turn context and a reminder to record work. |
-| PostToolUse | Records deduplicated tool-event metadata, not content. |
-| Stop | Reminds the agent after observed edits or sustained shell activity if no matching result exists. Optional blocking is explicit and bounded. |
-| SessionEnd | Closes the session and removes temporary turn-event metadata. |
+| [agent-hq](skills/agent-hq/SKILL.md) | Register work, keep a project briefing, record handoff results and coordinate missions |
+| [spec-first](skills/spec-first/SKILL.md) | Define expected behavior and acceptance criteria before implementation |
+| [debug-loop](skills/debug-loop/SKILL.md) | Reproduce and isolate a defect, then verify the repair |
+| [review-before-done](skills/review-before-done/SKILL.md) | Review the actual change and evidence before declaring completion |
+| [ui-design](skills/ui-design/SKILL.md) | Build coherent, responsive interfaces with inspected UI states |
+| [security-pass](skills/security-pass/SKILL.md) | Review trust boundaries, credentials, permissions and external inputs |
+| [ship-checklist](skills/ship-checklist/SKILL.md) | Verify release prerequisites and the intended deployment boundary |
+| [crash-lab](skills/crash-lab/SKILL.md) | Rehearse interface changes across pinned Git revisions |
 
-`task_claim` uses an atomic DB update; only one competing claimant succeeds. Use `log` with the exact project, session and turn IDs to record completed work.
+The UI-design and security-pass skills describe evidence-based reviews, screenshot/interaction checks, trust boundaries and optional tooling. They do not install scanners, browser services, design connectors or additional packages.
 
-```bash
-bin/agent-hq t --help
-bin/agent-hq t claim --help
-bin/agent-hq log --help
-```
+The tool registry in the dashboard lists the actual packaged MCP definitions; its Access page distinguishes installed evidence from unverified capability. [See the dashboard guide](docs/dashboard.md#tools) and [technical architecture](docs/architecture.md#codex-integration).
 
-## Configuration
+## Configuration and trust
 
-| Variable | Default | Purpose |
+| Environment variable | Default | Meaning |
 |---|---|---|
-| AGENTHQ_DB | ~/.agent-hq/agent-hq.db | SQLite file |
-| AGENTHQ_PORT | 7788 | Local dashboard |
-| AGENTHQ_CODEX_STOP | remind | remind, block or off |
-| AGENTHQ_AUTO_REGISTER | 1 | Set 0 to disable automatic registration |
-| AGENTHQ_PROJECT_DIR | unset | Optional explicit default MCP project |
+| `AGENTHQ_DB` | `~/.agent-hq/agent-hq.db` | Local SQLite file |
+| `AGENTHQ_PORT` | `7788` | Loopback dashboard port |
+| `AGENTHQ_CODEX_STOP` | `remind` | `remind`, `block` or `off` |
+| `AGENTHQ_AUTO_REGISTER` | `1` | `0` disables automatic project registration |
+| `AGENTHQ_PROJECT_DIR` | unset | Optional explicit default MCP project |
+| `AGENTHQ_TRANSCRIPTS` | unset | Optional normalized usage-export glob, explicitly supplied by the operator |
+| `AGENTHQ_PRICES` | unset | Optional explicit USD/million-token rate file |
 
-Codex session metrics are local counts, not billing estimates. Existing stores are migrated additively. The dashboard does not read chat transcripts; historical provider records remain separate from mission evidence. Projects with mission history cannot be forgotten or rebound to another directory; archive the project or register a separate one instead.
-
-## Privacy and safety
-
-Crash Lab executes trusted repository smoke tests and consumer adapters as local code. Its materialized snapshots and reduced environment are not an OS sandbox: adapters can access host files and the network with your permissions. Review the pinned revisions and checks before consenting with `--allow-execute`. Agent HQ does not fetch or install dependencies for you. Keep secrets and personal data out of cases and check outputs; review reports before sharing and do not publish JSON or HTML containing private user data.
-
-The dashboard binds to loopback and rejects foreign Host headers and cross-site writes. Codex hooks store session/turn IDs, tool-event identifiers and tool categories; they do not save raw prompts, tool arguments, output, or read Codex chat transcripts. Explicit tasks and journal entries are stored locally; avoid secrets in them. Review hooks and MCP tools before granting access.
-
-## Try it with fictional data
+For an optional local estimate from **your own normalized historical usage exports**, supply both the export glob and pricing file explicitly. No rate is bundled, unknown or incomplete rates remain unpriced, and any known-price subtotal is not live billing. The dashboard does not scan transcripts or infer spending from sessions.
 
 ```bash
-DEMO_DIR="$(mktemp -d)"
-AGENTHQ_DB="$DEMO_DIR/demo.db" python3 demo/seed.py
-AGENTHQ_DB="$DEMO_DIR/demo.db" bin/agent-hq ui
+bin/agent-hq cost --transcripts '/path/to/usage/*.jsonl' \
+  --pricing /path/to/explicit-rates.json --days 30
 ```
 
-## Development
+Agent HQ binds its dashboard to loopback and rejects foreign Host headers and cross-site writes. Hooks store event metadata, not raw prompts, tool arguments, output or chat transcripts. Explicit project tasks and journals are stored locally; avoid secrets in them. Existing databases migrate additively. Projects with mission history cannot be forgotten or rebound to another directory; archive them or register a new project instead.
+
+**Git worktrees and materialized snapshots are not OS sandboxes.** Mission checks and Crash Lab adapters are executable, trusted local code. They can access host files and the network with your permissions. Review and explicitly authorize execution. Agent HQ does not fetch remote dependencies or install packages for you. Crash Lab reports contain case values and parsed outputs; do not publish personal data or secrets. See [SECURITY.md](SECURITY.md) for the full trust boundary.
+
+## Contribute
+
+Start with a reproducible failure: a stopped worker, a stale checkpoint, a red test or a broken mixed-version API contract. Bring the smallest licensed, trusted reproduction that demonstrates the issue. No model-backed speedup, adoption or cost benchmark is claimed here.
 
 ```bash
-python3 -m unittest discover tests
+python3 -m unittest discover -s tests -v
 ```
 
-See [contributing](CONTRIBUTING.md), [acceptance tests and measurement](docs/acceptance.md), [changelog](CHANGELOG.md), [credits](CONTRIBUTORS.md) and [security](SECURITY.md).
+[Contribution guide](CONTRIBUTING.md) · [Acceptance tests and measurement](docs/acceptance.md) · [Changelog](CHANGELOG.md) · [Credits](CONTRIBUTORS.md) · [Brand assets & icon attribution](docs/brand/README.md)
 
-MIT
+[MIT License](LICENSE)

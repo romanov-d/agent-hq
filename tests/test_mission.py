@@ -391,7 +391,7 @@ class MigrationTest(unittest.TestCase):
             conn.execute("INSERT INTO meta VALUES('schema','2')")
             conn.execute("INSERT INTO projects(slug,name) VALUES('p','project')")
             conn.execute("INSERT INTO tasks(project_id,title,status) VALUES(1,'old','done')")
-            conn.execute("INSERT INTO sessions(project_id,session_id,provider) VALUES(1,'legacy','claude')")
+            conn.execute("INSERT INTO sessions(project_id,session_id,provider) VALUES(1,'legacy','previous-provider')")
             conn.execute("INSERT INTO codex_turn_events VALUES('s','t','u',1,'edit')")
         conn.close()
 
@@ -402,7 +402,7 @@ class MigrationTest(unittest.TestCase):
             try:
                 self.assertEqual(c.execute("SELECT value FROM meta WHERE key='schema'").fetchone()[0], "3")
                 self.assertEqual(c.execute("SELECT status FROM tasks").fetchone()[0], "done")
-                self.assertEqual(c.execute("SELECT provider FROM sessions").fetchone()[0], "claude")
+                self.assertEqual(c.execute("SELECT provider FROM sessions").fetchone()[0], "previous-provider")
                 self.assertEqual(c.execute("SELECT tool_kind FROM codex_turn_events").fetchone()[0], "edit")
                 self.assertEqual(m.snapshot(c)["tasks"], [])
                 self.assertFalse(c.execute("PRAGMA foreign_key_check").fetchall())

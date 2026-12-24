@@ -1,0 +1,84 @@
+# Dashboard
+
+The dashboard is a local workspace with eleven views. It is not a hosted account manager, model provider, or terminal execution endpoint. Open from a trusted checkout:
+
+```sh
+bin/agent-hq ui
+```
+
+To explore all views without touching your existing records, use the fictional seed data:
+
+```sh
+DEMO_ROOT="$(mktemp -d)"
+AGENTHQ_DB="$DEMO_ROOT/demo.db" python3 demo/seed.py
+AGENTHQ_DB="$DEMO_ROOT/demo.db" bin/agent-hq ui
+```
+
+Visit `http://127.0.0.1:7788`. The browser shows stored data and definitions returned by the local server. Screenshots below are actual captures with fictional workspace data; the separate historical compatibility report is explicitly labeled recorded evidence.
+
+## Workspace
+
+| View | Role |
+|---|---|
+| Overview | Recorded mission verification, attention queue, project activity and recent sessions |
+| Missions | Task queue, pinned checkpoints, attempts, recorded claims and independent test evidence |
+| Projects | Registered local repositories, task statistics, journal and project details |
+| Tasks | Editable board/list, filters, assignees, due dates, priorities and subtasks |
+| Agents | Recorded session history, not active process monitoring, model access or billing |
+| Journal | Recorded results, decisions, blockers and notes with project/kind filtering |
+| Clients | Local deals and recorded payments, grouped by currency rather than adding incompatible currencies |
+
+[Overview](img/dashboard-overview.png) · [Missions](img/mission-dark.png) · [Projects](img/dashboard-projects.png) · [Tasks](img/dashboard-tasks.png) · [Agents](img/dashboard-agents.png) · [Journal](img/dashboard-journal.png) · [Clients](img/dashboard-clients.png)
+
+![Overview with project and activity details](img/dashboard-overview.png)
+
+### Mission control
+
+Missions separate a task's status, an individual attempt's checkpoint and the independent evidence on that exact commit. An expired lease can be recorded as interrupted. A valid lease is not proof that the worker is still running. Requeue never launches a new worker. Start a trusted run or verification explicitly with the CLI from your chosen project; the [README](../README.md#run-a-mission) includes the commands.
+
+![Mission control with the synthetic recovery example](img/mission-dark.png)
+
+The mission screenshots use disposable fixture data. The measured recovery demo has one task with an interrupted attempt, a failed check on the next commit, and verified evidence on the corrected commit. Additional fictional queue/lease rows illustrate the interface. [Light view](img/mission-light.png) · [Recovery inspector](img/mission-recovery.png) · [Worker claims](img/mission-workers.png).
+
+### Project scope
+
+Register a project from its Git root with `agent-hq p add .` or use `bin/agent-hq p add /absolute/path/to/project` from an Agent HQ checkout. Projects are identified by their registered path and slug. Opening a project's details shows related work and its task board; the browser is not a picker for browsing arbitrary host folders. In the CLI, use `-p SLUG` to select the intended registered project.
+
+![Projects](img/dashboard-projects.png)
+
+![Task board](img/dashboard-tasks.png)
+
+[Client pipeline](img/dashboard-clients.png) · [Recorded agent sessions](img/dashboard-agents.png) · [Journal](img/dashboard-journal.png)
+
+## Tools
+
+| View | What is actually exposed |
+|---|---|
+| Capabilities | A map of the local runtime, actual bundled MCP tool declarations and lifecycle hook definitions |
+| Skills | The eight shipped guidance files, with readable instructions |
+| Access | Local presence checks for Python, Git, the SQLite database, Codex CLI on the server PATH and the managed installer receipt |
+| Crash Lab | A recorded historical MarkupSafe/Jinja compatibility report, with inspectable matrix cells and observed input/expected/output values |
+
+[Capabilities](img/dashboard-capabilities.png) · [Skills](img/dashboard-skills.png) · [Access](img/dashboard-access.png) · [Crash Lab](img/dashboard-crash-lab.png)
+
+![Capabilities map and integration surfaces](img/dashboard-capabilities.png)
+
+![Bundled skills reader](img/dashboard-skills.png)
+
+### Access and execution
+
+Neither a CLI executable nor an installer receipt proves sign-in, authorization, a subscription, active MCP connection or model quota. Codex may be installed separately as a desktop app even when the binary is absent from the dashboard server's PATH. Agent HQ does not provide Google or GitHub account connectors or a credential manager. Use `bin/agent-hq doctor`, review your own Codex setup, and authorize only the local integration you trust.
+
+![Access diagnostics](img/dashboard-access.png)
+
+### Crash Lab
+
+The dashboard only displays the checked-in historical MarkupSafe/Jinja example. Selecting a result cell inspects its measured evidence; it does not select a project for live execution, launch a test, or provide arbitrary filesystem access. The report's packaged bytes are verified against an expected digest before the local catalog exposes them. For your own compatibility case, prepare a manifest and run the [explicit CLI command](crash-lab.md#describe-your-own-compatibility-case) in a trusted local environment.
+
+![Recorded historical release rehearsal](img/dashboard-crash-lab.png)
+
+The historical report records three passing combinations and one mismatch for a single declared rendering case. [Full report](examples/jinja-markupsafe/report.json) · [Pinned source provenance](examples/jinja-markupsafe/provenance.json) · [Reproduction guide](crash-lab.md#reproduce-a-historical-release-regression).
+
+## Visual system
+
+Agent HQ uses tonal surfaces, a cobalt accent, an original Interlock mark and locally bundled [Phosphor Bold](https://github.com/phosphor-icons/core) icons. [Brand assets and MIT notice](brand/README.md).

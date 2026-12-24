@@ -20,41 +20,49 @@ from agenthq import core, mission, server
 from demo import mission_demo
 
 
+def prepare_fixture(base):
+    """Real proof plus isolated synthetic queue and historical-session records."""
+    result = mission_demo.run(base)  # real subprocesses, checkpoints and verification
+    if result["verified_tasks"] != 1:
+        raise RuntimeError("Demo proof did not complete as expected")
+    db = str(base / "missions.db")
+    with patch.dict(os.environ, {"AGENTHQ_DB": db, "AGENTHQ_TRANSCRIPTS": ""}):
+        with closing(core.connect()) as conn:
+            mid = mission.snapshot(conn)["missions"][0]["id"]
+            # Label the additional synthetic queue exercise; no fake check evidence.
+            projectile = mission.snapshot(conn)["missions"][0]["project_id"]
+            independent = {mission.add_task(conn, mid, task)["id"]
+                           for task in ("Run compatibility checks", "Inspect packaging")}
+            conn.execute("INSERT INTO sessions(project_id,session_id,cwd,started_at,ended_at,provider)"
+                         " VALUES(?,?,?,?,?,?)",
+                         (projectile, "history", str(base / "example"),
+                          "2025-01-01 10:00:00", "2025-01-01 11:00:00", "legacy-provider"))
+            conn.commit()
+        barrier = threading.Barrier(2)
+
+        def claim(name):
+            with closing(core.connect()) as conn:
+                barrier.wait(timeout=5)
+                return mission.claim_next(conn, mid, name, lease_seconds=600)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            jobs = list(pool.map(claim, ["fixture-packaging", "fixture-checks"]))
+        assert {job["task_id"] for job in jobs} == independent
+        with closing(core.connect()) as conn:
+            interrupted = mission.add_task(conn, mid, "Exercise explicit recovery")["id"]
+            lease = mission.claim_next(conn, mid, "fixture-operator", lease_seconds=.01)
+            assert lease["task_id"] == interrupted
+            mission.add_task(conn, mid, "Review the release notes", depends_on=[interrupted])
+            time.sleep(.025)  # expired lease without a terminal worker event
+    return db, projectile, interrupted
+
+
 def render(directory):
     from playwright.sync_api import sync_playwright
     directory.mkdir(parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory(prefix="hq-mission-screens-") as tmp:
-        base = Path(tmp).resolve()
-        result = mission_demo.run(base)  # real subprocesses, checkpoints and verification
-        if result["verified_tasks"] != 1:
-            raise RuntimeError("Demo proof did not complete as expected")
-        db = str(base / "missions.db")
+        db, projectile, interrupted = prepare_fixture(Path(tmp).resolve())
         with patch.dict(os.environ, {"AGENTHQ_DB": db, "AGENTHQ_TRANSCRIPTS": ""}):
-            with closing(core.connect()) as conn:
-                mid = mission.snapshot(conn)["missions"][0]["id"]
-                # Label the additional synthetic queue exercise; no fake check evidence.
-                projectile = mission.snapshot(conn)["missions"][0]["project_id"]
-                independent = {mission.add_task(conn, mid, task)["id"]
-                               for task in ("Run compatibility checks", "Inspect packaging")}
-                conn.execute("INSERT INTO sessions(project_id,session_id,cwd,started_at,ended_at,provider)"
-                             " VALUES(?,?,?,?,?,?)",
-                             (projectile, "history", str(base / "example"),
-                              "2025-01-01 10:00:00", "2025-01-01 11:00:00", "legacy-provider"))
-                conn.commit()
-            barrier = threading.Barrier(2)
-            def claim(name):
-                with closing(core.connect()) as conn:
-                    barrier.wait(timeout=5)
-                    return mission.claim_next(conn, mid, name, lease_seconds=600)
-            with ThreadPoolExecutor(max_workers=2) as pool:
-                jobs = list(pool.map(claim, ["fixture-packaging", "fixture-checks"]))
-            assert {job["task_id"] for job in jobs} == independent
-            with closing(core.connect()) as conn:
-                interrupted = mission.add_task(conn, mid, "Exercise explicit recovery")["id"]
-                lease = mission.claim_next(conn, mid, "fixture-operator", lease_seconds=.01)
-                assert lease["task_id"] == interrupted
-                mission.add_task(conn, mid, "Review the release notes", depends_on=[interrupted])
-                time.sleep(.025)  # expired lease without a terminal worker event
             httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
             thread = threading.Thread(target=httpd.serve_forever, daemon=True)
             thread.start()
@@ -107,16 +115,28 @@ def render(directory):
                                 assert "Lease expired" in expired.inner_text()
                                 expired.click()
                                 assert page.get_by_role("button", name="Requeue task").count() == 1
-                            for name in ("Overview", "Projects", "Tasks", "Clients", "Agents", "Journal"):
-                                page.get_by_role("button", name=name, exact=False).first.click()
+                            for name in ("Overview", "Projects", "Tasks", "Clients", "Agents", "Journal",
+                                         "Capabilities", "Skills", "Access", "Crash Lab"):
+                                menu = page.locator("#menu")
+                                if menu.is_visible():
+                                    menu.click()
+                                page.locator('#nav [data-view="%s"]' % name).click()
                                 page.get_by_role("heading", name=name, exact=True).wait_for()
+                                assert menu.get_attribute("aria-expanded") == "false"
                                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (mode, width, name)
                                 if name == "Agents":
-                                    assert page.get_by_text("0 Codex sessions", exact=False).count() == 1
-                                    page.get_by_role("button", name="Imported history (1)").click()
-                                    assert page.get_by_text("Preserved historical records, not Codex activity").count() == 1
+                                    codex_count = page.locator(".sys-metric").filter(has_text="Codex records")
+                                    assert codex_count.locator("strong").inner_text() == "0"
+                                    imported = page.locator(".sys-metric").filter(has_text="Imported records")
+                                    assert imported.locator("strong").inner_text() == "1"
+                                    assert imported.get_by_text("Historical, not live", exact=True).count() == 1
+                                    page.get_by_role("button", name="Imported · 1", exact=True).click()
+                                    imported_rows = page.locator(".sys-sessions tbody tr")
+                                    assert imported_rows.count() == 1
+                                    assert imported_rows.get_by_text("Imported", exact=True).count() == 1
+                                    assert imported_rows.get_by_text("Closed", exact=True).count() == 1
                                     assert "legacy-provider" not in page.locator("#app").inner_text()
-                                    assert page.get_by_role("button", name="Codex (0)").count() == 1
+                                    assert page.get_by_role("button", name="Codex · 0", exact=True).count() == 1
                             page.close()
                         with closing(core.connect()) as conn:
                             mission.create_mission(conn, projectile, "Fresh unclaimed mission")

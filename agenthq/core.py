@@ -5,6 +5,7 @@ Pure Python standard library; shared by local Codex tools and the dashboard.
 """
 import glob
 import json
+import math
 import os
 import re
 import sqlite3
@@ -73,7 +74,7 @@ def connect(path=None):
                         conn.execute(statement)
                         statement = ""
             if "provider" not in {r[1] for r in conn.execute("PRAGMA table_info(sessions)")}:
-                conn.execute("ALTER TABLE sessions ADD COLUMN provider TEXT NOT NULL DEFAULT 'claude'")
+                conn.execute("ALTER TABLE sessions ADD COLUMN provider TEXT NOT NULL DEFAULT 'legacy'")
             if "turn_id" not in {r[1] for r in conn.execute("PRAGMA table_info(entries)")}:
                 conn.execute("ALTER TABLE entries ADD COLUMN turn_id TEXT NOT NULL DEFAULT ''")
             conn.execute("INSERT OR REPLACE INTO meta(key,value) VALUES ('schema',?)", (SCHEMA_VERSION,))
@@ -577,29 +578,56 @@ def pay(conn, deal_id, amount, note="", paid_at=None):
 
 # ---------------------------------------------------------------- agent cost
 
-def _prices():
-    with open(os.path.join(HERE, "prices.json"), encoding="utf-8") as f:
-        return json.load(f)
+# Explicit non-overlapping normalized usage buckets. Do not silently apply
+# a provider's cache pricing or a guessed price to an unfamiliar model.
+_COST_BUCKETS = ("input_tokens", "output_tokens", "cache_read_input_tokens",
+                 "cache_creation_input_tokens")
 
 
-def agent_cost(conn, days=30, transcripts=None):
-    """Historical cost estimate from explicitly supplied legacy transcript fixtures.
+def _prices(pricing=None):
+    path = pricing or os.environ.get("AGENTHQ_PRICES")
+    if not path:
+        return {}
+    with open(os.path.expanduser(path), encoding="utf-8") as f:
+        document = json.load(f)
+    models = document.get("models") if isinstance(document, dict) else None
+    if not isinstance(models, dict):
+        raise ValueError("Pricing file must contain a models object; rates are USD per million tokens")
+    for model, rates in models.items():
+        if (not isinstance(model, str) or not model or not isinstance(rates, dict)
+                or not rates or set(rates) - set(_COST_BUCKETS)):
+            raise ValueError("Each priced model requires explicit normalized token-bucket rates")
+        for rate in rates.values():
+            try:
+                valid = type(rate) in (int, float) and math.isfinite(rate) and rate >= 0
+            except OverflowError:
+                valid = False
+            if not valid:
+                raise ValueError("Pricing rates must be finite nonnegative numbers")
+    return models
 
-    Never discover private session data automatically. An operator must provide a
-    path or AGENTHQ_TRANSCRIPTS. Each transcript line carries the cwd it ran in,
-    allowing attribution; model prices are historical estimates in prices.json,
-    not live billing information.
+
+def agent_cost(conn, days=30, transcripts=None, pricing=None):
+    """Estimate historical cost from explicitly provided normalized exports.
+
+    Never discover private session data automatically. The operator supplies a
+    transcript glob and pricing file (arguments or AGENTHQ_TRANSCRIPTS and
+    AGENTHQ_PRICES). Rates must describe the observation's non-overlapping
+    token buckets. Unknown or partially priced calls are counted separately,
+    never assigned a made-up rate. These are estimates, not live billing.
     """
     pattern = transcripts or os.environ.get("AGENTHQ_TRANSCRIPTS")
+    result = {"days": days, "total": 0.0, "calls": 0, "priced_calls": 0,
+              "unpriced_calls": 0, "by_project": {}, "by_day": {}}
     if not pattern:
-        return {"days": days, "total": 0.0, "calls": 0, "by_project": {}, "by_day": {}}
+        return result
     pattern = os.path.expanduser(pattern)
-    prices = _prices()
+    prices = _prices(pricing)
     since = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d")
     projects = [(r["path"].rstrip("/"), r["id"]) for r in
                 conn.execute("SELECT id, path FROM projects WHERE path IS NOT NULL AND path != ''")]
     projects.sort(key=lambda x: -len(x[0]))
-    seen, per, per_day, total = set(), {}, {}, 0.0
+    seen, per, per_day, total, priced = set(), {}, {}, 0.0, 0
     for f in glob.glob(pattern):
         try:
             if datetime.fromtimestamp(os.path.getmtime(f)).strftime("%Y-%m-%d") < since:
@@ -615,28 +643,42 @@ def agent_cost(conn, days=30, transcripts=None):
                     o = json.loads(line)
                 except ValueError:
                     continue
-                ts = (o.get("timestamp") or "")[:10]
+                if not isinstance(o, dict) or not isinstance(o.get("timestamp"), str):
+                    continue
+                ts = o["timestamp"][:10]
                 if ts < since:
                     continue
-                m = o.get("message") or {}
-                u = m.get("usage") or {}
-                mid = m.get("id")
-                if not u or not mid or mid in seen:
+                m = o.get("message")
+                if not isinstance(m, dict):
+                    continue
+                u, mid, model = m.get("usage"), m.get("id"), m.get("model")
+                if (not isinstance(u, dict) or not isinstance(mid, str) or not mid
+                        or mid in seen or not any(key in u for key in _COST_BUCKETS)):
+                    continue
+                tokens = {key: u.get(key, 0) for key in _COST_BUCKETS}
+                if any(type(n) is not int or n < 0 for n in tokens.values()):
                     continue
                 seen.add(mid)
-                pin, pout = prices.get(m.get("model", ""), prices.get("default", [0, 0]))
-                usd = (u.get("cache_read_input_tokens", 0) * pin * 0.1
-                       + u.get("cache_creation_input_tokens", 0) * pin * 1.25
-                       + u.get("input_tokens", 0) * pin
-                       + u.get("output_tokens", 0) * pout) / 1e6
+                rates = prices.get(model) if isinstance(model, str) else None
+                if rates is None or any(n and key not in rates for key, n in tokens.items()):
+                    continue
+                try:
+                    usd = sum(n / 1e6 * rates.get(key, 0) for key, n in tokens.items())
+                    if not math.isfinite(usd) or not math.isfinite(total + usd):
+                        continue
+                except OverflowError:
+                    continue
+                priced += 1
                 total += usd
                 per_day[ts] = per_day.get(ts, 0.0) + usd
-                cwd = _norm(o.get("cwd") or "")
+                raw_cwd = o.get("cwd")
+                cwd = _norm(raw_cwd) if isinstance(raw_cwd, str) else ""
                 for path, pid in projects:
                     if cwd == path or cwd.startswith(path + "/"):
                         per[pid] = per.get(pid, 0.0) + usd
                         break
     return {"days": days, "total": round(total, 2), "calls": len(seen),
+            "priced_calls": priced, "unpriced_calls": len(seen) - priced,
             "by_project": {str(k): round(v, 2) for k, v in per.items()},
             "by_day": {k: round(v, 2) for k, v in sorted(per_day.items())}}
 
