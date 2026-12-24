@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import tempfile
 import threading
+import time
 import sys
 from contextlib import closing
 from unittest.mock import patch
@@ -32,10 +33,16 @@ def render(directory):
                 mid = mission.snapshot(conn)["missions"][0]["id"]
                 # Label the additional synthetic queue exercise; no fake check evidence.
                 interrupted = mission.add_task(conn, mid, "Exercise explicit recovery")["id"]
-                lease = mission.claim_next(conn, mid, "fixture-operator")
+                lease = mission.claim_next(conn, mid, "fixture-operator", lease_seconds=.01)
                 assert lease["task_id"] == interrupted
-                mission.finish_attempt(conn, interrupted, lease["lease_token"], "interrupted")
+                time.sleep(.025)  # expired lease without a terminal worker event
+                projectile = mission.snapshot(conn)["missions"][0]["project_id"]
                 mission.add_task(conn, mid, "Review the release notes", depends_on=[interrupted])
+                conn.execute("INSERT INTO sessions(project_id,session_id,cwd,started_at,ended_at,provider)"
+                             " VALUES(?,?,?,?,?,?)",
+                             (projectile, "history", str(base / "example"),
+                              "2025-01-01 10:00:00", "2025-01-01 11:00:00", "legacy-provider"))
+                conn.commit()
             httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
             thread = threading.Thread(target=httpd.serve_forever, daemon=True)
             thread.start()
@@ -46,7 +53,8 @@ def render(directory):
                                                  args=["--disable-dev-shm-usage"])
                     try:
                         url = "http://127.0.0.1:%d/#missions" % httpd.server_address[1]
-                        for mode, width, height in [("dark", 1280, 1000), ("light", 390, 844)]:
+                        for mode, width, height in ((mode, w, h) for mode in ("light", "dark")
+                                                    for w, h in ((320, 740), (390, 844), (768, 1024), (1440, 1000))):
                             page = browser.new_page(viewport={"width": width, "height": height}, color_scheme=mode,
                                                     reduced_motion="reduce", device_scale_factor=1)
                             page.on("pageerror", lambda exc: errors.append(str(exc)))
@@ -58,22 +66,38 @@ def render(directory):
                             assert page.get_by_text("Checks failed", exact=True).count() == 1
                             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                             page.evaluate("window.scrollTo(0,0)")
-                            page.screenshot(path=str(directory / ("mission-" + mode + ".png")), full_page=True)
-                            if mode == "dark":
+                            if (mode, width) in {("dark", 1440), ("light", 390)}:
+                                page.screenshot(path=str(directory / ("mission-" + mode + ".png")), full_page=True)
+                            if mode == "dark" and width == 1440:
                                 page.get_by_role("button", name="Show all events").click()
                                 assert page.get_by_role("button", name="Show fewer").count() == 1
                                 page.get_by_role("button", name="Show fewer").click()
                                 page.get_by_role("button", name="Exercise explicit recovery").click()
                                 assert page.get_by_role("button", name="Requeue task").count() == 1
+                                assert page.locator("#mission-inspector").get_by_text("Lease expired", exact=True).count() == 2
                                 page.screenshot(path=str(directory / "mission-recovery.png"), full_page=True)
-                            else:
-                                page.get_by_role("button", name="Exercise explicit recovery").click()
+                                # Requeue in the last viewport, after proving expiry visible in all widths.
+                                initial_attempt_count = page.get_by_role("button", name="Exercise explicit recovery").inner_text()
+                                assert "1/3 attempts" in initial_attempt_count
                                 page.once("dialog", lambda dialog: dialog.accept())
                                 page.get_by_role("button", name="Requeue task").click()
                                 page.get_by_role("button", name="Exercise explicit recovery").filter(
                                     has_text="Queued").wait_for()
-                                page.get_by_role("button", name="Projects").click()
-                                page.get_by_role("heading", name="Projects", exact=True).wait_for()
+                            else:
+                                expired = page.get_by_role("button", name="Exercise explicit recovery")
+                                assert "Lease expired" in expired.inner_text()
+                                expired.click()
+                                assert page.get_by_role("button", name="Requeue task").count() == 1
+                            for name in ("Overview", "Projects", "Tasks", "Clients", "Agents", "Journal"):
+                                page.get_by_role("button", name=name, exact=False).first.click()
+                                page.get_by_role("heading", name=name, exact=True).wait_for()
+                                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (mode, width, name)
+                                if name == "Agents":
+                                    assert page.get_by_text("0 Codex sessions", exact=False).count() == 1
+                                    page.get_by_role("button", name="Imported history (1)").click()
+                                    assert page.get_by_text("Preserved historical records, not Codex activity").count() == 1
+                                    assert "legacy-provider" not in page.locator("#app").inner_text()
+                                    assert page.get_by_role("button", name="Codex (0)").count() == 1
                             page.close()
                         if errors:
                             raise RuntimeError("Browser errors: " + "; ".join(errors))

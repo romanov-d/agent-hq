@@ -22,8 +22,6 @@ from agenthq import core  # noqa: E402
 
 PAGE = os.path.join(core.HERE, "dashboard.html")
 PORT = int(os.environ.get("AGENTHQ_PORT", 7788))
-LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]")
-_cost = {"at": 0.0, "data": None, "busy": False}
 
 
 def dashboard_missions(conn):
@@ -37,13 +35,13 @@ def dashboard_missions(conn):
     tasks = []
     for row in snapshot["tasks"]:
         task = pick(row, "id", "mission_id", "title", "status", "priority",
-                    "current_attempt_id", "attempt_count", "max_attempts", "depends_on")
+                    "current_attempt_id", "attempt_count", "max_attempts", "depends_on", "lease_expired")
         task["check_count"] = len(row.get("checks") or [])
         tasks.append(task)
     attempts = []
     for row in snapshot["attempts"]:
         item = pick(row, "id", "mission_id", "task_id", "owner", "status", "checkpoint_sha",
-                    "lease_expires_at")
+                    "lease_expires_at", "lease_expired")
         # No private absolute paths or session ids in the dashboard payload.
         item["worktree_name"] = os.path.basename((row.get("worktree") or "").rstrip("/"))
         attempts.append(item)
@@ -74,29 +72,6 @@ def dashboard_missions(conn):
         "tasks": tasks, "attempts": attempts, "evidence": evidence,
         "events": events,
     }
-
-
-def cost_cached(conn):
-    """Transcript parsing can take seconds on a long history, so it never blocks a request:
-    the first call starts a background job and returns a placeholder, later calls get the
-    cached numbers, refreshed in the background every 5 minutes."""
-    if not os.environ.get("AGENTHQ_TRANSCRIPTS"):
-        # Import historical estimates explicitly; Codex-first workspaces need no transcript scan.
-        return {"days": 30, "total": 0, "calls": 0, "by_project": {}, "by_day": {}}
-    stale = _cost["data"] is None or time.time() - _cost["at"] > 300
-    if stale and not _cost["busy"]:
-        _cost["busy"] = True
-
-        def refresh():
-            try:
-                with closing(core.connect()) as worker_conn:
-                    _cost["data"] = core.agent_cost(worker_conn, 30)
-                _cost["at"] = time.time()
-            finally:
-                _cost["busy"] = False
-        threading.Thread(target=refresh, daemon=True).start()
-    return _cost["data"] or {"days": 30, "total": 0, "calls": 0, "by_project": {}, "by_day": {},
-                             "loading": True}
 
 
 def do_action(a):
@@ -184,7 +159,6 @@ class Handler(BaseHTTPRequestHandler):
                 conn.execute("BEGIN")
                 st = core.state(conn)
                 st["mission_control"] = dashboard_missions(conn)
-                st["cost"] = cost_cached(conn)
             return self._send(200, st)
         if path in ("/", "/index.html"):
             with open(PAGE, "rb") as f:

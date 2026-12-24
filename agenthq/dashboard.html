@@ -107,8 +107,8 @@ td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
 tr.tr:hover td{background:var(--hover);cursor:pointer}
 td.sub{padding-left:34px}
 .right{text-align:right}
-.quick{display:flex;gap:8px;margin-bottom:12px}
-.quick input{flex:1}
+.quick{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.quick input{flex:1 1 130px;min-width:0;max-width:100%}
 #drawer{position:fixed;top:0;right:0;bottom:0;width:min(560px,100%);background:var(--panel);border-left:1px solid var(--line);z-index:20;overflow-y:auto;padding:20px 22px;transform:translateX(100%);transition:transform .18s ease}
 #drawer.open{transform:none}
 #shade{position:fixed;inset:0;background:rgb(0 0 0 / 35%);z-index:15;display:none}
@@ -170,7 +170,7 @@ header{background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:b
 .mc .tag{font:500 11px var(--mono);letter-spacing:-.01em}
 .mc .ball{width:7px;height:7px;display:inline-block;border:2px solid currentColor;border-radius:50%}
 .mc .st-queued{color:var(--ink-3)}.mc .st-running{color:var(--blue)}.mc .st-review{color:var(--violet)}
-.mc .st-verified{color:var(--teal)}.mc .st-failed,.mc .st-blocked,.mc .st-interrupted{color:var(--amber)}
+.mc .st-verified{color:var(--teal)}.mc .st-failed,.mc .st-blocked,.mc .st-interrupted,.mc .st-expired{color:var(--amber)}
 .mc .inspector h3{margin:0 0 5px;font-weight:620;font-size:17px;overflow-wrap:anywhere}
 .mc .inspector .chunk{margin-top:16px;padding-top:13px;border-top:1px solid var(--line)}
 .mc .record{margin-top:9px;font-size:12px;color:var(--ink-2);overflow-wrap:anywhere}
@@ -184,7 +184,7 @@ header{background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:b
 .mc .event time{color:var(--ink-3);font:11px var(--mono)}
 .mc .zero{padding:18px 0;color:var(--ink-3);font-size:13px}
 .mc :focus-visible{outline:2px solid var(--teal);outline-offset:2px}
-@media(max-width:750px){.mc .mcols{grid-template-areas:"queue" "inspector" "history";grid-template-rows:auto}.mc .mcols,.mc .mhero{grid-template-columns:minmax(0,1fr)}.mc .mhero{gap:15px}.mc .tools{justify-content:start}.mc .event{grid-template-columns:9px 1fr auto}.mc .event .evtask{grid-column:2;grid-row:auto}.mc .event time{grid-column:3;grid-row:1}.mc .quads{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:850px){.mc .mcols{grid-template-areas:"queue" "inspector" "history";grid-template-rows:auto}.mc .mcols,.mc .mhero{grid-template-columns:minmax(0,1fr)}.mc .mhero{gap:15px}.mc .tools{justify-content:start}.mc .event{grid-template-columns:9px 1fr auto}.mc .event .evtask{grid-column:2;grid-row:auto}.mc .event time{grid-column:3;grid-row:1}.mc .quads{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:440px){.mc .mhero,.mc .box{padding:14px}.mc .mrow{grid-template-columns:minmax(0,1fr);gap:4px}.mc .tools select{max-width:200px}.mc .tools button,.mc .tools select,.mc button{min-height:44px}}
 </style></head>
 <body>
@@ -228,8 +228,7 @@ async function load(){
   try{const r=await fetch('/api/state');if(!r.ok)throw Error('state unavailable');S=await r.json();
     if(!view)view=(S.mission_control?.missions||[]).length?'Missions':'Overview';
     if(deep&&!deepDone){deepDone=true;const[t,i]=deep.split(':');if(['task','deal','project'].includes(t)&&+i){open={type:t,id:+i};$('#drawer').style.transition='none'}}
-    render();
-    if(S.cost&&S.cost.loading)setTimeout(load,3000);}
+    render();}
   catch(e){$('#app').innerHTML='<p class="muted">Cannot reach the Agent HQ server. Is <code>agent-hq ui</code> running?</p>'}
 }
 async function act(payload,msg){
@@ -248,6 +247,7 @@ function render(){
     ['Agents'],['Journal']];
   $('#nav').innerHTML=tabs.map(([t,n])=>'<button class="'+(view===t?'on':'')+'" data-view="'+t+'">'+t+
     (n?'<span class="cnt">'+n+'</span>':'')+'</button>').join('');
+  const activeTab=$('#nav .on');if(activeTab){const n=$('#nav'),r=activeTab.getBoundingClientRect(),b=n.getBoundingClientRect();if(r.left<b.left||r.right>b.right)n.scrollLeft+=r.left-b.left;}
   const pages={Missions,Overview,Projects,Tasks,Clients,Agents,Journal};
   $('#app').innerHTML=(pages[view]||Overview)();
   if(view==='Tasks'&&taskMode==='Board')wireBoard('.tc','.col','status',(id,v)=>act({action:'task_set',id,status:v}));
@@ -276,9 +276,10 @@ if(localStorage.getItem('agent-hq.theme'))document.documentElement.dataset.theme
 /* ---------- mission control / local execution ledger ---------- */
 let missionChoice=0, missionTaskChoice=0, showEvents=false, requeuePending=false;
 const MSTATUS={queued:'Queued',running:'Running',review:'In review',verified:'Verified',
-  interrupted:'Interrupted',failed:'Failed',blocked:'Blocked'};
+  interrupted:'Interrupted',failed:'Failed',blocked:'Blocked',expired:'Lease expired'};
 const byIdDesc=(a,b)=>b.id-a.id;
-const retryable=t=>['interrupted','failed','blocked'].includes(t.status);
+const effectiveStatus=t=>t.status==='running'&&t.lease_expired===true?'expired':t.status;
+const retryable=t=>['interrupted','failed','blocked','expired'].includes(effectiveStatus(t));
 const inBudget=t=>Number.isInteger(t.max_attempts)&&Number.isInteger(t.attempt_count)&&t.attempt_count<t.max_attempts;
 const mtStatus=st=>{
   const known=Object.prototype.hasOwnProperty.call(MSTATUS,st);
@@ -295,13 +296,13 @@ function taskInspector(t, attempts, proofs){
   if(!t)return noRows('Add a task to inspect its attempts and proof.');
   const current=attempts.find(a=>a.id===t.current_attempt_id);
   const title='<div class="sectionhead"><span class="label">Task inspector</span><span class="num muted small">TASK '+mid(t.id)+'</span></div>'
-    +'<h3>'+esc(t.title)+'</h3>'+mtStatus(t.status);
+    +'<h3>'+esc(t.title)+'</h3>'+mtStatus(effectiveStatus(t));
   const depends=t.depends_on||[];
   const items=attempts.map(a=>{
     const sha=shortSha(a.checkpoint_sha);
-    return '<div class="record"><div class="rowhead"><b>Attempt #'+mid(a.id)+'</b>'+mtStatus(a.status)+'</div>'
+    return '<div class="record"><div class="rowhead"><b>Attempt #'+mid(a.id)+'</b>'+mtStatus(effectiveStatus(a))+'</div>'
       +esc(a.owner||'Unassigned')+(a.worktree_name?' · '+esc(a.worktree_name):'')
-      +(sha?' · <code title="'+esc(a.checkpoint_sha)+'">'+sha+'</code>':' · no checkpoint')+'</div>';
+      +(sha?' · <code title="'+esc(a.checkpoint_sha)+'">'+sha+'</code>':' · no checkpoint')+(effectiveStatus(a)==='running'&&a.lease_expires_at?'<div class="muted small">Lease until '+esc(stamp(a.lease_expires_at))+'</div>':'')+'</div>';
   }).join('');
   const proofRows=proofs.map(e=>{
     const sha=shortSha(e.sha), checks=e.results||[];
@@ -310,7 +311,7 @@ function taskInspector(t, attempts, proofs){
       +checks.map((r,i)=>'<div class="record"><span class="num">'+esc(r.label||'Check')+' '+(i+1)+'</span> · '+(r.timed_out?'timed out':r.output_truncated?'output limit reached':Number.isInteger(r.exit_code)?'exit '+r.exit_code:'no exit code')+(Number.isFinite(r.duration_ms)?' · '+r.duration_ms+' ms':'')+'</div>').join('')+'</div>';
   }).join('');
   const remaining=Math.max(0,(t.max_attempts||0)-(t.attempt_count||0));
-  const recovery=retryable(t)?'<div class="chunk"><div class="label">Recovery</div><div class="record">'+(inBudget(t)
+  const recovery=retryable(t)?'<div class="chunk"><div class="label">Recovery</div>'+(effectiveStatus(t)==='expired'?'<div class="record">The lease has expired. The worker may still be alive; requeue fences the old attempt and does not start a new process.</div>':'')+'<div class="record">'+(inBudget(t)
     ?remaining+' attempt'+(remaining===1?'':'s')+' left. Requeue only; a worker must claim the next attempt.</div><button class="btn recover" data-requeue="'+mid(t.id)+'"'+(requeuePending?' disabled':'')+'>Requeue task</button>'
     :'Attempt limit reached. No more retries are available.</div>')+'</div>':'';
   return title+recovery+(depends.length?'<div class="record">Depends on '+depends.map(id=>'#'+mid(id)).join(', ')+'</div>':'')
@@ -336,14 +337,16 @@ function Missions(){
   const attempts=data.attempts.filter(a=>a.mission_id===m.id);
   const proofs=data.evidence.filter(p=>p.mission_id===m.id);
   const count=fn=>tasks.filter(fn).length;
-  const verified=count(t=>t.status==='verified'), total=tasks.length, pct=total?Math.round(verified*100/total):0;
+  const verified=count(t=>t.status==='verified'), total=tasks.length, pct=total?Math.floor(verified*100/total):0;
   const project=proj(m.project_id);
-  const hero='<div class="mhero"><div><div class="label">Mission '+String(mid(m.id)).padStart(3,'0')+'</div><h2>'+esc(m.title)+'</h2><div class="line small">'+mtStatus(m.status)+(project?'<span class="muted">/ '+esc(project.name)+'</span>':'')+'</div></div>'
+  const overall=total&&verified===total?'verified':
+    ['running','review','failed','expired','interrupted','blocked','queued'].find(st=>tasks.some(t=>effectiveStatus(t)===st))||'queued';
+  const hero='<div class="mhero"><div><div class="label">Mission '+String(mid(m.id)).padStart(3,'0')+'</div><h2>'+esc(m.title)+'</h2><div class="line small">'+mtStatus(overall)+(project?'<span class="muted">/ '+esc(project.name)+'</span>':'')+'</div></div>'
     +'<div class="gauge"><div class="rowhead"><span class="progresscount">'+pct+'%</span><span class="small">'+verified+' of '+total+' verified</span></div><div class="track" role="progressbar" aria-label="Verified tasks" aria-valuenow="'+pct+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+pct+'%"></i></div>'
     +'<span class="small muted">Only passed checks on a recorded commit count.</span></div></div>';
-  const quads=[['Queued',count(t=>t.status==='queued')],['Running',count(t=>t.status==='running')],['Awaiting proof',count(t=>t.status==='review')],['Needs attention',count(retryable)]];
+  const quads=[['Queued',count(t=>t.status==='queued')],['Running',count(t=>effectiveStatus(t)==='running')],['Awaiting proof',count(t=>t.status==='review')],['Needs attention',count(retryable)]];
   const cards='<div class="quads">'+quads.map(([label,n])=>'<div class="metric"><span class="small muted">'+label+'</span><b>'+n+'</b></div>').join('')+'</div>';
-  const queue=tasks.map(t=>'<button class="mrow'+(selected(t.id)?' selected':'')+'" data-mtask="'+mid(t.id)+'" aria-pressed="'+Boolean(selected(t.id))+'"><span><strong>'+esc(t.title)+'</strong><span class="small muted"><span class="num">#'+mid(t.id)+'</span> · '+Number(t.attempt_count||0)+'/'+Number(t.max_attempts||0)+' attempts</span></span>'+mtStatus(t.status)+'</button>').join('');
+  const queue=tasks.map(t=>'<button class="mrow'+(selected(t.id)?' selected':'')+'" data-mtask="'+mid(t.id)+'" aria-pressed="'+Boolean(selected(t.id))+'"><span><strong>'+esc(t.title)+'</strong><span class="small muted"><span class="num">#'+mid(t.id)+'</span> · '+Number(t.attempt_count||0)+'/'+Number(t.max_attempts||0)+' attempts</span></span>'+mtStatus(effectiveStatus(t))+'</button>').join('');
   const columns='<div class="mcols"><section class="box mqueue"><div class="sectionhead"><h2>Task queue</h2><span class="num small muted">'+total+' tasks</span></div><div class="queue">'+(queue||noRows('No tasks in this mission.'))+'</div></section>'
     +'<section class="box inspector" style="scroll-margin-top:78px" id="mission-inspector" aria-label="Task inspector">'+taskInspector(active,attempts.filter(a=>selected(a.task_id)).sort(byIdDesc),proofs.filter(p=>selected(p.task_id)).sort(byIdDesc))+'</section>';
   const events=(showEvents?history:history.slice(0,7)).map(e=>'<li class="event"><i class="ball"></i><b>'+esc(String(e.kind||'Event').replace(/[._-]/g,' '))+(e.status?' · '+esc(MSTATUS[e.status]||''):typeof e.passed==='boolean'?(e.passed?' · passed':' · failed'):'')+'</b><span class="evtask muted">'+(mid(e.task_id)?'Task #'+mid(e.task_id):'Mission')+(mid(e.attempt_id)?' · attempt #'+mid(e.attempt_id):'')+'</span><time>'+esc(stamp(e.created_at))+'</time></li>').join('');
@@ -360,7 +363,7 @@ document.addEventListener('click',async e=>{
   if(el.hasAttribute('data-mtask')){
     missionTaskChoice=Number(el.dataset.mtask);render();
     const inspector=$('#mission-inspector');
-    if(matchMedia('(max-width:750px)').matches&&inspector){inspector.setAttribute('tabindex','-1');inspector.focus();inspector.scrollIntoView({block:'start'})}
+    if(matchMedia('(max-width:850px)').matches&&inspector){inspector.setAttribute('tabindex','-1');inspector.focus();inspector.scrollIntoView({block:'start'})}
     else document.querySelector('[data-mtask="'+missionTaskChoice+'"]')?.focus({preventScroll:true});
   }else if(el.hasAttribute('data-requeue')){
     if(requeuePending)return;
@@ -383,7 +386,6 @@ function Overview(){
   const needs=S.tasks.filter(t=>t.status==='blocked'||t.status==='review');
   const over=S.tasks.filter(t=>isOpen(t)&&t.due&&t.due<S.today);
   const pipe=S.deals.filter(d=>!['paid','lost'].includes(d.stage)).reduce((s,d)=>s+(d.amount-(d.paid||0)),0);
-  const c=S.cost||{total:0,by_day:{}};
   const k=(l,v,sub)=>'<div class="card kpi"><div class="l">'+l+'</div><div class="v">'+v+'</div><div class="small faint">'+sub+'</div></div>';
   const days=[];for(let i=29;i>=0;i--)days.push(shift(-i));
   const sessions=S.sessions.filter(s=>s.provider==='codex');
@@ -425,7 +427,6 @@ function Projects(){
   const count=k=>all.filter(p=>p.status!=='archive'&&(k==='all'||p.section===k)).length;
   const l=psec==='all'?all:all.filter(p=>p.section===psec);
   const groups=[['active','Active'],['paused','Paused'],['done','Done'],['archive','Archived']];
-  const cost=(S.cost&&S.cost.by_project)||{};
   const card=p=>{const ts=S.tasks.filter(t=>t.project_id===p.id&&t.status!=='drop'),dn=ts.filter(t=>t.status==='done').length;
     const op=ts.filter(isOpen).length,pct=ts.length?Math.round(dn/ts.length*100):0,par=p.parent_id?proj(p.parent_id):null;
     return '<div class="card pc" data-proj="'+p.id+'"><div class="nm">'+esc(p.name)+(p.kind==='client'?pill('plain',p.client||'client'):'')+'</div>'
@@ -537,7 +538,6 @@ function projectDrawer(){
   const p=proj(open.id);if(!p)return '<p class="muted">Project not found.</p>';
   const set=f=>'act({action:\'project_set\',id:'+p.id+','+f+':this.value})';
   const ts=S.tasks.filter(t=>t.project_id===p.id),ent=S.entries.filter(e=>e.project_id===p.id).slice(0,12);
-  const cost=(S.cost&&S.cost.by_project||{})[p.id];
   return '<div class="ch"><span class="small faint">'+esc(p.path||'')+'</span><button class="btn sm" onclick="closeDrawer()">Close</button></div>'
     +'<input class="dt" value="'+esc(p.name)+'" onchange="'+set('name')+'">'
     +'<div class="fields"><label>Status</label>'+fieldSel('s',[['active','Active'],['paused','Paused'],['done','Done'],['archive','Archived']],p.status,set('status'))
@@ -545,7 +545,7 @@ function projectDrawer(){
     +'<label>Kind</label>'+fieldSel('k',[['own','Own product'],['client','Client work']],p.kind,set('kind'))
     +(p.kind==='client'?'<label>Client</label><input value="'+esc(p.client)+'" onchange="'+set('client')+'">':'')
     +'<label>Summary</label><input value="'+esc(p.summary)+'" onchange="'+set('summary')+'">'
-    +'<label>Historical estimate</label><span class="num">'+(cost?money(cost)+' / 30d':'—')+'</span></div>'
+    +'</div>'
     +'<label class="small muted">Where we left off</label><div class="card" style="margin:6px 0 18px;white-space:pre-wrap;color:var(--ink-2)">'+(esc(p.note)||'<span class="faint">Nothing yet</span>')+'</div>'
     +'<div class="ch"><h2>Open tasks</h2><button class="btn sm" onclick="F.project=\''+p.id+'\';view=\'Tasks\';closeDrawer();render()">Open board</button></div>'
     +'<div class="list">'+(ts.filter(isOpen).filter(t=>!t.parent_id).map(taskRow).join('')||'<div class="empty">No open tasks.</div>')+'</div>'
@@ -599,20 +599,15 @@ function addDeal(f){act({action:'deal_add',client:f.c.value,amount:+f.a.value||0
 /* ---------- agents ---------- */
 let agentFilter="codex";
 function Agents(){
-  const c=S.cost||{total:0,by_project:{},by_day:{},calls:0};
-  const rowsC=Object.entries(c.by_project).sort((a,b)=>b[1]-a[1]);
-  const mx=Math.max(1,...rowsC.map(r=>r[1]));
-  const count=provider=>S.sessions.filter(s=>(s.provider||'imported')===provider).length;
-  const sess=S.sessions.filter(s=>!agentFilter||(s.provider||'imported')===agentFilter).slice(0,40);
-  const provider=s=>s.provider==='codex'?'<span class="pill" style="color:var(--ink);background:var(--accent-soft);border:1px solid var(--accent)">Codex</span>':'<span class="pill">'+esc(s.provider||'Imported')+'</span>';
-  const dur=s=>{if(!s.ended_at)return'<span class="pill s-doing">open</span>';const m=(new Date(s.ended_at.replace(' ','T'))-new Date(s.started_at.replace(' ','T')))/6e4;return m<60?Math.round(m)+' min':(m/60).toFixed(1)+' h'};
-  return '<div class="top"><div><h1>Agents</h1><div class="muted">'+count('codex')+' Codex sessions · '+S.sessions.filter(s=>s.provider==='codex'&&!s.ended_at).length+' open · no inferred billing</div></div></div>'
-    +'<div class="tabs2">'+[['','All sessions'],['codex','Codex ('+count('codex')+')']].map(([k,n])=>'<button class="'+(agentFilter===k?'on':'')+'" onclick="agentFilter=\''+k+'\';render()">'+n+'</button>').join('')+'</div>'
-    +'<div class="grid two" style="margin-top:0"><div class="card"><div class="ch"><h2>Legacy cost estimates</h2></div>'
-    +(rowsC.length?'<table><tbody>'+rowsC.map(([id,v])=>{const p=proj(+id);return '<tr class="tr" '+(p?'data-proj="'+p.id+'"':'')+'><td>'+esc(p?p.name:'untracked')+'</td><td style="width:45%"><div class="prog"><i style="width:'+(v/mx*100)+'%;background:var(--accent)"></i></div></td><td class="right num">'+money(v)+'</td></tr>'}).join('')+'</tbody></table>'
-      :'<div class="empty">No legacy transcript data. Codex costs are not estimated.</div>')+'</div>'
-    +'<div class="card"><div class="ch"><h2>Recent sessions</h2></div><table><tbody>'
-    +(sess.map(s=>{const p=proj(s.project_id);return '<tr><td>'+esc(p?p.name:(s.cwd||'').split('/').pop())+'</td><td>'+provider(s)+'</td><td class="muted small">'+ago(s.started_at)+'</td><td class="right small">'+dur(s)+'</td></tr>'}).join('')||'<tr><td class="empty">No sessions yet.</td></tr>')
+  const codex=S.sessions.filter(s=>s.provider==='codex'),history=S.sessions.filter(s=>s.provider!=='codex');
+  const records=agentFilter==='imported'?history:codex;
+  const sess=records.slice(0,40);
+  const provider=s=>s.provider==='codex'?'<span class="pill" style="color:var(--ink);background:var(--accent-soft);border:1px solid var(--accent)">Codex</span>':'<span class="pill">Imported</span>';
+  const dur=s=>{if(!s.ended_at)return'<span class="pill s-doing">'+(s.provider==='codex'?'open record':'unfinished record')+'</span>';const m=(new Date(s.ended_at.replace(' ','T'))-new Date(s.started_at.replace(' ','T')))/6e4;return m<60?Math.round(m)+' min':(m/60).toFixed(1)+' h'};
+  return '<div class="top"><div><h1>Agents</h1><div class="muted">'+codex.length+' Codex sessions · '+codex.filter(s=>!s.ended_at).length+' open records · no inferred billing</div></div></div>'
+    +'<div class="tabs2">'+[['codex','Codex ('+codex.length+')']].concat(history.length?[['imported','Imported history ('+history.length+')']]:[]).map(([k,n])=>'<button class="'+(agentFilter===k?'on':'')+'" onclick="agentFilter=\''+k+'\';render()">'+n+'</button>').join('')+'</div>'
+    +'<div class="card"><div class="ch"><h2>'+(agentFilter==='imported'?'Imported sessions':'Recent Codex sessions')+'</h2><span class="small muted">'+(agentFilter==='imported'?'Preserved historical records, not Codex activity':'Local session records')+'</span></div><div style="overflow-x:auto"><table><tbody>'
+    +(sess.map(s=>{const p=proj(s.project_id);return '<tr><td>'+esc(p?p.name:(s.cwd||'').split('/').pop())+'</td><td>'+provider(s)+'</td><td class="muted small">'+ago(s.started_at)+'</td><td class="right small">'+dur(s)+'</td></tr>'}).join('')||'<tr><td class="empty">No sessions recorded yet.</td></tr>')
     +'</tbody></table></div></div>';
 }
 

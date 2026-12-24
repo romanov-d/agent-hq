@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -90,6 +91,37 @@ class MissionWeb(unittest.TestCase):
             self.assertEqual(self.action({"action": unsupported, "task_id": tid}), 400)
         self.assertEqual(self.action(["not an object"]), 400)
         self.assertEqual(mission.get_task(self.conn, tid)["attempt_count"], 2)
+
+    def test_expired_running_task_is_actionable_without_get_mutation(self):
+        tid = mission.add_task(self.conn, self.mid, "Crash recovery", max_attempts=2)["id"]
+        lease = mission.claim_next(self.conn, self.mid, "Lost worker", lease_seconds=0.1)
+        packet = {"action": "mission_requeue", "task_id": tid}
+        self.assertEqual(self.action(packet), 400)
+        time.sleep(0.13)
+        before = mission.snapshot(self.conn)
+        for _ in range(2):
+            snap = self.call()[2]["mission_control"]
+            self.assertEqual(snap["tasks"][0]["status"], "running")
+            self.assertTrue(snap["tasks"][0]["lease_expired"])
+            self.assertTrue(snap["attempts"][0]["lease_expired"])
+        after = mission.snapshot(self.conn)
+        self.assertEqual(before, after)
+        self.assertEqual(self.action(packet), 200)
+        snap = self.call()[2]["mission_control"]
+        self.assertEqual(snap["tasks"][0]["status"], "queued")
+        self.assertEqual(snap["tasks"][0]["attempt_count"], 1)
+        self.assertFalse(snap["tasks"][0]["lease_expired"])
+        self.assertEqual(snap["attempts"][0]["status"], "interrupted")
+        self.assertFalse(snap["attempts"][0]["lease_expired"])
+        self.assertFalse(mission.heartbeat(self.conn, tid, lease["lease_token"]))
+        self.assertEqual([e["kind"] for e in snap["events"][-2:]], ["lease_expired", "requeued"])
+
+    def test_state_never_scans_historical_transcripts(self):
+        with mock.patch.dict(os.environ, {"AGENTHQ_TRANSCRIPTS": "irrelevant/*"}):
+            with mock.patch.object(core, "agent_cost", side_effect=AssertionError("unexpected scan")):
+                code, _, data = self.call()
+                self.assertEqual(code, 200)
+                self.assertNotIn("cost", data)
 
     def test_rejects_non_local_read_or_cross_origin_action(self):
         self.assertEqual(self.call(headers={"Host": "example.invalid:3434"})[0], 403)
