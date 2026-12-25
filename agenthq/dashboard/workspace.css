@@ -210,3 +210,9 @@
 .picker-path{max-width:100%;margin-top:.25rem;color:var(--muted)}.picker-path summary{cursor:pointer;min-height:28px}
 .picker-path code{display:block;white-space:normal;overflow-wrap:anywhere;direction:ltr;unicode-bidi:isolate}
 .ws-drawer-head>div:first-child{min-width:0}.ws-projects .ws-top-note,.ws-tasks .ws-top-note{overflow-wrap:anywhere}
+@media(max-width:720px){
+  .overview .wb-attention .ov-task{grid-template-columns:30px minmax(0,1fr);row-gap:3px}
+  .overview .wb-attention .ov-task-icon{grid-row:1 / 3;width:30px;height:30px}
+  .overview .wb-attention-action{grid-column:2;justify-self:start;margin:0;max-width:none;text-align:left}
+  .overview .wb-attention .ov-task>svg:last-child{display:none}
+}
