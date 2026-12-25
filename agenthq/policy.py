@@ -183,6 +183,9 @@ def evaluate(root, policy, plan, reviewed_digest=None, now=None):
             decision, reason = "ask", "exact_review_required"
         return {"schema": 1, "mode": "dry-run", "decision": decision,
                 "policy_decision": policy_decision, "reason": reason,
+                "scope": {"project": str(root), "cwd": plan["cwd"]},
+                "proposal": {"tool": plan["tool"], "action": plan["action"],
+                             "path": plan["path"], "argv": list(plan["argv"]), "expires_at": expiry},
                 "executed": False, "digest": digest, "matched_rules": [r["id"] for r in hits]}
     except Invalid as exc:
         return denied(str(exc))

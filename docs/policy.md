@@ -63,3 +63,11 @@ Exit codes are 0 allow, 1 ask, 2 deny, including malformed inputs.
   observations are metadata, **not content hashes**. This command does not
   resolve races or certify that a later execution would be safe. Existing
   runners retain their own, separate explicit authorization requirements.
+
+For a local, readable preflight view, append `--format html > preflight.html`
+to the same command and open the resulting file. It shows the scope, exact
+argv, proposal, result, reason, matched rules and digest. An invalid scope is
+withheld. Static HTML uses no JavaScript, network, or action buttons; the exit
+code still represents allow/ask/deny. **Keep the file private**: a validated
+proposal includes its real project and target paths. This report is separate
+from the live dashboard.

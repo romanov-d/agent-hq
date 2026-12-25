@@ -31,7 +31,11 @@ def run(args):
         result = denied(str(exc))
     except (OSError, ValueError, RecursionError, AttributeError):
         result = denied("unreadable_or_invalid_json")
-    print(json.dumps(result, sort_keys=True))
+    if args.format == "html":
+        from .policy_report import render
+        print(render(result))
+    else:
+        print(json.dumps(result, sort_keys=True))
     return {"allow": 0, "ask": 1, "deny": 2}[result["decision"]]
 
 
@@ -43,4 +47,5 @@ def parsers(sub):
     p.add_argument("--rules", required=True, help="operator-reviewed local rules JSON")
     p.add_argument("--plan", required=True, help="single-action proposal JSON")
     p.add_argument("--reviewed-digest", help="digest you inspected; not a permission token")
+    p.add_argument("--format", choices=("json", "html"), default="json", help="local report format")
     p.set_defaults(policy_handler=run)

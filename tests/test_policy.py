@@ -157,6 +157,24 @@ class PolicyTests(unittest.TestCase):
         self.plan["schema"] = True
         self.assertEqual(self.run_plan()["decision"], "deny")
 
+    def test_html_escapes_scope_and_omits_unvalidated_input(self):
+        from agenthq.policy_report import render
+        bad_name = "<unsafe>"
+        nested = self.root / bad_name
+        nested.mkdir()
+        (nested / "src").mkdir()
+        (nested / "src/file").touch()
+        self.plan["project"] = self.policy["project"] = str(nested)
+        report = render(evaluate(nested, self.policy, self.plan))
+        self.assertIn("&lt;unsafe&gt;", report)
+        self.assertNotIn(bad_name, report)
+        self.plan["extra"] = "do-not-echo"
+        report = render(evaluate(nested, self.policy, self.plan))
+        self.assertNotIn("do-not-echo", report)
+        self.assertNotIn("&lt;unsafe&gt;", report)
+        self.assertIn("invalid_fields", report)
+        self.assertNotIn("<script", report)
+
     def test_cli_real_and_reject_duplicate_keys_without_db(self):
         config = self.root / "policy.json"
         plan = self.root / "plan.json"
