@@ -432,33 +432,82 @@ def get_task(conn, tid):
     return dict(r)
 
 
+def _task_link(value):
+    if value is None or value == "":
+        return None
+    if type(value) is int or (type(value) is str and value.isdecimal()):
+        value = int(value)
+        if 0 < value < 2**63:
+            return value
+    raise ValueError("Expected a positive project or parent ID")
+
+
+def _validate_task_links(conn, tid, old, fields):
+    project = _task_link(fields.get("project_id", old["project_id"]))
+    parent = _task_link(fields.get("parent_id", old["parent_id"]))
+    if project is not None and not conn.execute("SELECT 1 FROM projects WHERE id=?", (project,)).fetchone():
+        raise ValueError("Target project does not exist")
+    seen = {tid}
+    while parent is not None:
+        if parent in seen:
+            raise ValueError("Task parent cycle is not allowed")
+        seen.add(parent)
+        row = conn.execute("SELECT project_id,parent_id FROM tasks WHERE id=?", (parent,)).fetchone()
+        if row is None:
+            raise ValueError("Parent task does not exist")
+        if row["project_id"] != project:
+            raise ValueError("Parent belongs to another project")
+        parent = row["parent_id"]
+    # Null-safe check also protects a child from accidentally moving between Inbox and a project.
+    if project != old["project_id"]:
+        if conn.execute("SELECT 1 FROM tasks WHERE parent_id=? AND project_id IS NOT ? LIMIT 1",
+                        (tid, project)).fetchone():
+            raise ValueError("Move or detach subtasks before changing the project")
+        # A recorded journal belongs to the project it was written in. Do not silently
+        # relocate it (or display its previous project's private history from a new drawer).
+        if conn.execute("SELECT 1 FROM entries WHERE task_id=? AND project_id IS NOT ? LIMIT 1",
+                        (tid, project)).fetchone():
+            raise ValueError("Task has journal history in another project; leave its original scope intact")
+
+
 def set_task(conn, tid, **fields):
-    t = get_task(conn, tid)
-    for k, v in fields.items():
-        if k not in TASK_FIELDS:
-            raise ValueError(f"cannot set task field: {k}")
-        if k == "status":
-            if v not in TASK_STATUSES:
-                raise ValueError(f"status must be one of {TASK_STATUSES}")
-            if v == "doing" and not t["started_at"]:
-                conn.execute("UPDATE tasks SET started_at = ? WHERE id = ?", (now(), tid))
-            done_at = now() if v in ("done", "drop") else None
-            conn.execute("UPDATE tasks SET done_at = ? WHERE id = ?", (done_at, tid))
-            if v != "blocked":
-                conn.execute("UPDATE tasks SET blocked_by = '' WHERE id = ?", (tid,))
-        if k == "due" and v and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
-            raise ValueError("due must be YYYY-MM-DD")
-        if k in ("priority", "project_id", "parent_id") and v not in (None, ""):
-            v = int(v)
-        if k == "tags":
-            from agenthq.workbench import normalize_tags
-            v = normalize_tags(v)
-        if k == "parent_id" and v == tid:
-            raise ValueError("a task cannot be its own parent")
-        conn.execute(f"UPDATE tasks SET {k} = ? WHERE id = ?", (v if v != "" or k in (
-            "body", "assignee", "blocked_by", "tags") else None, tid))
-    conn.commit()
-    return get_task(conn, tid)
+    # The prospective subtree/parent check and the write share one writer transaction.
+    # This can also run inside board_edit's existing revision-fenced transaction.
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    try:
+        t = get_task(conn, tid)
+        for k in ("project_id", "parent_id"):
+            if k in fields:
+                fields[k] = _task_link(fields[k])
+        if "project_id" in fields or "parent_id" in fields:
+            _validate_task_links(conn, tid, t, fields)
+        for k, v in fields.items():
+            if k not in TASK_FIELDS:
+                raise ValueError(f"cannot set task field: {k}")
+            if k == "status":
+                if v not in TASK_STATUSES:
+                    raise ValueError(f"status must be one of {TASK_STATUSES}")
+                if v == "doing" and not t["started_at"]:
+                    conn.execute("UPDATE tasks SET started_at = ? WHERE id = ?", (now(), tid))
+                done_at = now() if v in ("done", "drop") else None
+                conn.execute("UPDATE tasks SET done_at = ? WHERE id = ?", (done_at, tid))
+                if v != "blocked":
+                    conn.execute("UPDATE tasks SET blocked_by = '' WHERE id = ?", (tid,))
+            if k == "due" and v and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+                raise ValueError("due must be YYYY-MM-DD")
+            if k == "priority" and v not in (None, ""):
+                v = int(v)
+            if k == "tags":
+                from agenthq.workbench import normalize_tags
+                v = normalize_tags(v)
+            conn.execute(f"UPDATE tasks SET {k} = ? WHERE id = ?", (v if v != "" or k in (
+                "body", "assignee", "blocked_by", "tags") else None, tid))
+        conn.commit()
+        return get_task(conn, tid)
+    except BaseException:
+        conn.rollback()
+        raise
 
 
 def list_tasks(conn, project_id=None, statuses=OPEN_STATUSES, limit=200):
