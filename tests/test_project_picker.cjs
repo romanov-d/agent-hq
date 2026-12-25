@@ -65,3 +65,41 @@ for(const [engine,width,theme] of matrix){
     }
   });
 }
+test('stale project selection is cleared after same-ID replacement and server DB switch',{skip:!pw,timeout:55000},async()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'hq-scope-')),cli=path.join(root,'bin','agent-hq');
+  let child,browser;
+  const port=await reserve(),url='http://127.0.0.1:'+port;
+  const post=async payload=>fetch(url+'/api/action',{method:'POST',headers:{'Content-Type':'application/json','X-AgentHQ':'1'},body:JSON.stringify(payload)});
+  const stop=async()=>{if(child&&child.exitCode===null){const exited=new Promise(r=>child.once('exit',r));child.kill();await exited;child=null}};
+  const start=async db=>{
+    const env={...process.env,HOME:dir,AGENTHQ_DB:db,PYTHONDONTWRITEBYTECODE:'1'};
+    execFileSync(cli,['sandbox','init','--db',db],{env});child=spawn(cli,['ui','--port',String(port),'--no-open'],{env,stdio:'ignore'});
+    for(let i=0;i<100;i++){try{if((await fetch(url+'/api/state')).ok)return}catch{}await sleep(50)}
+    throw Error('Fixture did not start');
+  };
+  try{
+    const repo=path.join(dir,'Shared');execFileSync('git',['init','-q',repo]);
+    await start(path.join(dir,'a.db'));
+    const a=await (await post({action:'project_import',path:repo})).json();
+    browser=await pw.chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:390,height:844}});
+    await page.goto(url+'/#tasks');await page.locator('#workspace-task-project').selectOption(String(a.id));
+    await page.waitForFunction(()=>document.querySelector('[data-picker-branch]')?.textContent.startsWith('Branch at selection:'));
+    await post({action:'project_forget',id:a.id,project_token:a.scope_token});
+    const b=await (await post({action:'project_import',path:repo})).json();
+    assert.equal(a.id,b.id);assert.notEqual(a.scope_token,b.scope_token);
+    // Stale visible selection cannot insert a task in the reincarnated project.
+    await page.locator('#qa').fill('stale title');await page.getByRole('button',{name:'Add task',exact:true}).click();
+    await page.getByText('Previous project is no longer available.',{exact:false}).waitFor();
+    assert.equal((await (await fetch(url+'/api/state')).json()).tasks.length,0);
+    assert.equal(await page.locator('#workspace-task-project').inputValue(),'');
+    await page.locator('#workspace-task-project').selectOption(String(b.id));await page.waitForFunction(()=>document.querySelector('[data-picker-branch]')?.textContent.startsWith('Branch at selection:'));
+    await stop();await start(path.join(dir,'b.db'));
+    const c=await (await post({action:'project_import',path:repo})).json();
+    assert.equal(c.id,b.id);assert.notEqual(c.scope_token,b.scope_token);
+    await page.evaluate(()=>load());await page.getByText('Previous project is no longer available.',{exact:false}).waitFor();
+    assert.equal(await page.locator('#workspace-task-project').inputValue(),'');
+    await page.goto(url+'/?open=project:'+a.id+'&project='+a.scope_token+'#projects');
+    await page.getByText('Project link no longer matches a registered repository.').waitFor();
+    assert.equal(await page.locator('#drawer.open').count(),0);
+  }finally{if(browser)await browser.close();await stop();fs.rmSync(dir,{recursive:true,force:true})}
+});

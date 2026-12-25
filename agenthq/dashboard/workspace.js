@@ -33,8 +33,8 @@ function Projects(){
   const all=S.projects.filter(p=>showArchived||p.status!=='archive');
   const count=k=>all.filter(p=>k==='all'||p.section===k).length;
   const q=workspaceProjectQuery.trim().toLowerCase();
-  const visible=all.filter(p=>(pref.mode==="all"||(pref.mode==="favorites"?pref.favorites:pref.recent).includes(p.slug))&&(psec==='all'||p.section===psec)&&(!q||[p.name,p.summary,p.client,p.path].some(v=>String(v||'').toLowerCase().includes(q))));
-  if(pref.mode==='recent')visible.sort((a,b)=>pref.recent.indexOf(a.slug)-pref.recent.indexOf(b.slug));
+  const visible=all.filter(p=>(pref.mode==="all"||(pref.mode==="favorites"?pref.favorites:pref.recent).includes(p.scope_token))&&(psec==='all'||p.section===psec)&&(!q||[p.name,p.summary,p.client,p.path].some(v=>String(v||'').toLowerCase().includes(q))));
+  if(pref.mode==='recent')visible.sort((a,b)=>pref.recent.indexOf(a.scope_token)-pref.recent.indexOf(b.scope_token));
   const groups=[['active','Active'],['paused','Paused'],['done','Completed'],['archive','Archived']];
   const card=p=>{
     const ts=S.tasks.filter(t=>t.project_id===p.id&&t.status!=='drop'),done=ts.filter(t=>t.status==='done').length;
@@ -82,7 +82,7 @@ function Tasks(){
     ${pickerContext()}${bar}${quick}<div class="ws-board-heading"><h2>${taskMode==='Board'?'Task board':'Task list'}</h2><span>${taskMode==='Board'?'Parent cards group matching subtasks · drag to move':'Edit status directly or open a task'}</span></div>${taskMode==='Board'?board():listView()}
     <div class="ws-shortcuts">Keyboard: <kbd>n</kbd> add task <span>·</span> <kbd>Esc</kbd> close details</div></section>`;
 }
-function quickAdd(f){const v=f.t.value.trim();if(!v)return;act({action:'task_add',title:v,project_id:F.project?+F.project:null,assignee:F.assignee&&F.assignee!=='none'?F.assignee:''},'Task added');}
+function quickAdd(f){const v=f.t.value.trim(), pref=pickerPrefs();if(!v)return;if(pref.lost){toast('Choose a project or Inbox first.');return}const p=proj(+F.project);act({action:'task_add',title:v,project_id:p?p.id:null,project_token:p?p.scope_token:null,assignee:F.assignee&&F.assignee!=='none'?F.assignee:''},'Task added');}
 function card(t){
   const p=proj(t.project_id),k=kids(t),kd=k.filter(x=>x.status==='done').length;
   return `<article class="tc" draggable="true" data-id="${t.id}" data-task="${t.id}" role="button" tabindex="0" aria-label="Open task ${esc(t.title)}">
@@ -129,7 +129,7 @@ function wireBoard(cardSel,colSel,field,save){
 
 /* ---------- drawer ---------- */
 function openTask(id){open={type:'task',id};renderDrawer();}
-function openProject(id){pickerTrack(proj(id));open={type:'project',id};renderDrawer();}
+function openProject(id){const p=proj(id);pickerTrack(p);open={type:'project',id,scopeToken:p?.scope_token};renderDrawer();}
 function closeDrawer(){
   open=null;
   clearTimeout(window._workspaceDrawerFocusTimer);
@@ -182,12 +182,12 @@ function taskDrawer(){
     (log.length?wsDrawerSection('Activity',log.map(entryHtml).join('')):'')+`<div class="ws-drawer-footer">Created ${esc(t.created_at)} by ${esc(t.created_by)}${t.done_at?' · closed '+esc(t.done_at):''}</div>`;
 }
 function projectDrawer(){
-  const p=proj(open.id);if(!p)return wsDrawerHeading('Project','')+wsEmpty('Project not found','It may have been removed.','warning');
-  const set=f=>`act({action:'project_set',id:${p.id},${f}:this.value})`;
+  const p=proj(open.id);if(!p||open.scopeToken!==p.scope_token)return wsDrawerHeading('Project','')+wsEmpty('Project not found','It may have been removed or replaced. Select it again.','warning');
+  const set=f=>`act({action:'project_set',id:${p.id},project_token:'${p.scope_token}',${f}:this.value})`;
   const ts=S.tasks.filter(t=>t.project_id===p.id),ent=S.entries.filter(e=>e.project_id===p.id).slice(0,12);
-  const starred=pickerPrefs().favorites.includes(p.slug);
+  const starred=pickerPrefs().favorites.includes(p.scope_token);
   return wsDrawerHeading('Project',p.path?`<details class="picker-path"><summary>Repository path</summary><code>${esc(p.path)}</code></details>`:'')+
-    `<div class="picker-actions"><button type="button" id="picker-star" class="btn" aria-pressed="${starred}" onclick="pickerStar(${p.id})">${starred?'Remove favorite':'Add favorite'}</button><a class="btn" href="?open=project:${p.id}#projects" aria-label="Permalink to this project">Project link</a></div>`+
+    `<div class="picker-actions"><button type="button" id="picker-star" class="btn" aria-pressed="${starred}" onclick="pickerStar(${p.id})">${starred?'Remove favorite':'Add favorite'}</button><a class="btn" href="?open=project:${p.id}&amp;project=${p.scope_token}#projects" aria-label="Permalink to this project">Project link</a></div>`+
     `<label class="ws-sr" for="ws-field-name">Project name</label><input id="ws-field-name" class="dt" value="${esc(p.name)}" onchange="${set('name')}">
     <div class="fields ws-drawer-fields">${wsField('status','Status',fieldSel('status',[['active','Active'],['paused','Paused'],['done','Done'],['archive','Archived']],p.status,set('status')))}
     ${wsField('section','Section',fieldSel('section',Object.entries(SECT),p.section,set('section')))}${wsField('kind','Kind',fieldSel('kind',[['own','Own product'],['client','Client work']],p.kind,set('kind')))}
@@ -196,7 +196,7 @@ function projectDrawer(){
     wsDrawerSection('Where we left off',`<div class="ws-note">${esc(p.note)||'<span class="faint">Nothing recorded yet.</span>'}</div>`)+
     wsDrawerSection('Open tasks',`<div class="list">${ts.filter(isOpen).filter(t=>!t.parent_id).map(taskRow).join('')||'<div class="ws-mini-empty">No open tasks.</div>'}</div>`,`<button class="btn sm" onclick="pickerSelectBoard(${p.id},true)">Open board ${icon('arrow-right',16)}</button>`)+
     wsDrawerSection('Journal',ent.map(entryHtml).join('')||'<div class="ws-mini-empty">No journal entries.</div>')+
-    ((S.mission_control?.missions||[]).some(m=>m.project_id===p.id)?'<div class="ws-drawer-footer">Mission history is protected. Choose Archived above to hide this project without losing checkpoints or evidence.</div>':`<div class="ws-danger"><button class="btn" onclick="if(confirm('Remove this project from Agent HQ? Tasks stay, the folder will not be auto-added again.'))act({action:'project_forget',id:${p.id}},'Removed').then(result=>{if(result)closeDrawer()})">Remove from Agent HQ</button></div>`);
+    ((S.mission_control?.missions||[]).some(m=>m.project_id===p.id)?'<div class="ws-drawer-footer">Mission history is protected. Choose Archived above to hide this project without losing checkpoints or evidence.</div>':`<div class="ws-danger"><button class="btn" onclick="if(confirm('Remove this project from Agent HQ? Tasks stay, the folder will not be auto-added again.'))act({action:'project_forget',id:${p.id},project_token:'${p.scope_token}'},'Removed').then(result=>{if(result)closeDrawer()})">Remove from Agent HQ</button></div>`);
 }
 
 /* ---------- clients ---------- */

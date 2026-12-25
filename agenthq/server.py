@@ -114,20 +114,31 @@ def _apply_action(conn, a):
         return {"task_id": a["task_id"]}
     pid = lambda: a.get("project_id") or None
     if act == "task_add":
-        return {"id": core.add_task(conn, a["title"], pid(), a.get("parent_id"),
-                                    int(a.get("priority", 2)), a.get("due") or None,
-                                    a.get("assignee", ""), a.get("body", ""), "me",
-                                    a.get("status", "todo"))}
+        fenced = bool(pid()) and "project_token" in a
+        if fenced:
+            conn.execute("BEGIN IMMEDIATE")
+        try:
+            if fenced:
+                from agenthq.project_picker import require_scope
+                require_scope(conn, pid(), a["project_token"])
+            return {"id": core.add_task(conn, a["title"], pid(), a.get("parent_id"),
+                                        int(a.get("priority", 2)), a.get("due") or None,
+                                        a.get("assignee", ""), a.get("body", ""), "me",
+                                        a.get("status", "todo"))}
+        except BaseException:
+            if fenced:
+                conn.rollback()
+            raise
     if act == "task_set":
         fields = {k: v for k, v in a.items() if k in core.TASK_FIELDS}
         return {"task": core.set_task(conn, int(a["id"]), **fields)}
     if act == "log":
         return {"id": core.log(conn, a["text"], a.get("kind", "note"), pid(), a.get("task_id"))}
     if act == "project_context":
-        if set(a) != {"action", "id"}:
-            raise ValueError("Expected one project ID.")
+        if set(a) != {"action", "id", "project_token"}:
+            raise ValueError("Expected one project ID and scope token.")
         from agenthq.project_picker import selected_context
-        return selected_context(conn, a["id"])
+        return selected_context(conn, a["id"], a["project_token"])
     if act == "project_import":
         if set(a) != {"action", "path"}:
             raise ValueError("Expected one explicit repository path.")
@@ -135,10 +146,10 @@ def _apply_action(conn, a):
         return import_root(conn, a["path"])
     if act == "project_set":
         fields = {k: v for k, v in a.items() if k in core.PROJECT_FIELDS}
-        core.set_project(conn, int(a["id"]), **fields)
+        core.set_project(conn, int(a["id"]), expected_scope_token=a.get("project_token"), **fields)
         return {}
     if act == "project_forget":
-        core.forget_project(conn, int(a["id"]))
+        core.forget_project(conn, int(a["id"]), expected_scope_token=a.get("project_token"))
         return {}
     if act == "deal_add":
         return {"id": core.add_deal(conn, a["client"], a.get("amount", 0), a.get("title", ""),

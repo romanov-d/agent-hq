@@ -35,9 +35,9 @@ class LocalStoreTests(unittest.TestCase):
         b = server.do_action({"action":"project_import","path":str(self.root/"two"/"shared-name")})
         self.assertNotEqual(a["id"], b["id"])
         wanted=subprocess.check_output(["git","-C",str(self.root/"one"/"shared-name"),"symbolic-ref","--short","HEAD"],text=True).strip()
-        self.assertEqual(server.do_action({"action":"project_context","id":a["id"]}),{"id":a["id"],"branch":wanted})
+        self.assertEqual(server.do_action({"action":"project_context","id":a["id"],"project_token":a["scope_token"]}),{"id":a["id"],"scope_token":a["scope_token"],"branch":wanted})
         self.assertEqual(server.do_action({"action":"project_import","path":str(self.root/"one"/"shared-name")}),
-                         {"id": a["id"], "existing": True})
+                         {"id": a["id"], "scope_token": a["scope_token"], "existing": True})
         with contextlib.closing(core.connect()) as conn:
             core.add_task(conn, "Only B", b["id"])
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM tasks WHERE project_id=?", (a["id"],)).fetchone()[0],0)
@@ -106,6 +106,42 @@ class LocalStoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):sb.init("relative.db")
         with contextlib.closing(core.connect()) as conn:
             self.assertEqual(conn.execute("SELECT title FROM tasks").fetchall()[0][0],"Keep")
+
+    def test_same_id_slug_and_root_replaced_token_fences_stale_context(self):
+        from agenthq import workbench
+        repo=self.root/"repo";subprocess.run(["git","init","-q",str(repo)],check=True)
+        a=server.do_action({"action":"project_import","path":str(repo)})
+        server.do_action({"action":"project_forget","id":a["id"],"project_token":a["scope_token"]})
+        b=server.do_action({"action":"project_import","path":str(repo)})
+        self.assertEqual(a["id"],b["id"])
+        self.assertNotEqual(a["scope_token"],b["scope_token"])
+        for request in ({"action":"project_context","id":b["id"]},
+                        {"action":"project_forget","id":b["id"]},
+                        {"action":"project_set","id":b["id"],"name":"Wrong"},
+                        {"action":"task_add","project_id":b["id"],"title":"Wrong workspace"}):
+            with self.assertRaises(workbench.Conflict):
+                server.do_action({**request,"project_token":a["scope_token"]})
+        with contextlib.closing(core.connect()) as conn:
+            row=core.resolve_project(conn,b["id"])
+            self.assertEqual(row["name"],"repo")
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM tasks").fetchone()[0],0)
+            core.set_project(conn,b["id"],name="Renamed")
+            self.assertEqual(core.resolve_project(conn,b["id"])["scope_token"],b["scope_token"])
+            core.set_project(conn,b["id"],path=str(self.root/"different"))
+            self.assertNotEqual(core.resolve_project(conn,b["id"])["scope_token"],b["scope_token"])
+
+    def test_scope_migration_is_additive_and_idempotent(self):
+        # Exact pre-extension base: no DROP COLUMN (works with SQLite bundled with Python 3.8).
+        with contextlib.closing(core._connect_base(str(self.db))) as conn:
+            pid=core.register(conn,str(self.root/"old"))["id"];tid=core.add_task(conn,"Keep",pid)
+        with contextlib.closing(core.connect()) as conn:
+            token=core.resolve_project(conn,pid)["scope_token"]
+            self.assertEqual(len(token),32)
+            self.assertEqual(core.get_task(conn,tid)["title"],"Keep")
+        with contextlib.closing(core.connect()) as conn:
+            self.assertEqual(core.resolve_project(conn,pid)["scope_token"],token)
+            second=core.register(conn,str(self.root/"another"))
+            self.assertNotEqual(second["scope_token"],token)
 
     def test_cli_no_default_database_side_effect(self):
         sentinel=self.root/"not-opened.db"

@@ -44,10 +44,11 @@ def today():
 
 
 def connect(path=None):
-    from agenthq import workbench
+    from agenthq import workbench, project_picker
     conn = _connect_base(path)
     try:
         workbench.migrate(conn)
+        project_picker.migrate(conn)
         return conn
     except BaseException:
         conn.close()
@@ -296,11 +297,14 @@ def _has_missions(conn, pid):
     return conn.execute("SELECT 1 FROM missions WHERE project_id=? LIMIT 1", (pid,)).fetchone() is not None
 
 
-def set_project(conn, pid, **fields):
+def set_project(conn, pid, expected_scope_token=None, **fields):
     # Serializing with create_mission keeps a mission's registered repository
     # stable, including while a worker has not yet pinned its first commit.
     conn.execute("BEGIN IMMEDIATE")
     try:
+        if expected_scope_token is not None:
+            from agenthq.project_picker import require_scope
+            require_scope(conn, pid, expected_scope_token)
         if "path" in fields:
             project = conn.execute("SELECT path FROM projects WHERE id=?", (pid,)).fetchone()
             if project and fields["path"] != project["path"] and _has_missions(conn, pid):
@@ -324,7 +328,7 @@ def set_project(conn, pid, **fields):
         raise
 
 
-def forget_project(conn, pid):
+def forget_project(conn, pid, expected_scope_token=None):
     """Remove a project without orphaning or silently erasing mission evidence.
 
     A project with mission history can be archived; unlike the legacy task
@@ -332,6 +336,9 @@ def forget_project(conn, pid):
     """
     conn.execute("BEGIN IMMEDIATE")
     try:
+        if expected_scope_token is not None:
+            from agenthq.project_picker import require_scope
+            require_scope(conn, pid, expected_scope_token)
         p = conn.execute("SELECT * FROM projects WHERE id = ?", (pid,)).fetchone()
         if not p:
             raise ValueError("no such project")

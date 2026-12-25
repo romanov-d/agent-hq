@@ -47,7 +47,7 @@ async function load(){
   const sequence=++loadSequence;loading=true;
   try{const r=await fetch('/api/state');if(!r.ok)throw Error('state unavailable');const state=await r.json();if(sequence!==loadSequence)return;S=state;
     if(!view)view='Overview';
-    if(deep&&!deepDone){deepDone=true;const[t,i]=deep.split(':');if(['task','deal','project'].includes(t)&&+i){open={type:t,id:+i};$('#drawer').style.transition='none'}}
+    if(deep&&!deepDone){deepDone=true;const[t,i]=deep.split(':');if(['task','deal','project'].includes(t)&&+i){const token=new URLSearchParams(location.search).get('project');if(t==='project'&&token&&proj(+i)?.scope_token!==token){toast('Project link no longer matches a registered repository.')}else {open={type:t,id:+i,...(t==='project'?{scopeToken:proj(+i)?.scope_token}:{})};$('#drawer').style.transition='none'}}}
     connection('online','Local server reachable');
   }catch(e){if(sequence!==loadSequence)return;connection('offline','Local state unavailable');if(S&&view==='Overview')render();if(!S)$('#app').innerHTML='<div class="shell-error"><h1>Workspace unavailable</h1><p>Cannot load state from the Agent HQ server. Is <code>agent-hq ui</code> running?</p><button class="btn primary" type="button" id="retry-state">Try again</button></div>';return}
   finally{if(sequence===loadSequence)loading=false}

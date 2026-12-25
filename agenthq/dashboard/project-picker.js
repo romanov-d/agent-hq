@@ -1,24 +1,38 @@
 /* Explicit project selection. Preferences are per browser AND per local store. */
 let pickerScope='', pickerState=null;
+function pickerPersist(){
+  try{localStorage.setItem('agent-hq.picker.'+pickerScope,JSON.stringify(pickerState))}catch(_){}
+}
 function pickerPrefs(){
   const scope=S?.project_picker_scope||'ephemeral';
   if(scope!==pickerScope||!pickerState){
+    const wasSelected=!!pickerState?.activeToken;
     let raw={};
     try{raw=JSON.parse(localStorage.getItem('agent-hq.picker.'+scope)||'{}')||{}}catch(_){}
     const list=k=>Array.isArray(raw[k])?raw[k].filter(v=>typeof v==='string').slice(0,200):[];
     pickerScope=scope;
     pickerState={favorites:list('favorites'),recent:list('recent'),mode:['favorites','recent'].includes(raw.mode)?raw.mode:'all',
       query:typeof raw.query==='string'?raw.query.slice(0,240):'',section:Object.hasOwnProperty.call(SECT,raw.section)?raw.section:'all',
-      active:typeof raw.active==='string'?raw.active:'',branch:typeof raw.branch==='string'?raw.branch:'',archived:raw.archived===true};
-    const previous=S.projects.find(p=>p.slug===pickerState.active);
-    if(previous)F.project=String(previous.id);
+      active:typeof raw.active==='string'?raw.active:'',activeToken:typeof raw.activeToken==='string'?raw.activeToken:'',
+      branch:typeof raw.branch==='string'?raw.branch:'',archived:raw.archived===true,lost:raw.lost===true||(!raw.activeToken&&(wasSelected||!!raw.active))};
+    const previous=S.projects.find(p=>p.scope_token===pickerState.activeToken&&pickerState.activeToken);
+    F.project=previous?String(previous.id):'';
     workspaceProjectQuery=pickerState.query;psec=pickerState.section;showArchived=pickerState.archived;
+  }
+  if(pickerState.activeToken&&!S.projects.some(p=>p.scope_token===pickerState.activeToken)){
+    Object.assign(pickerState,{active:'',activeToken:'',branch:'',lost:true});
+    F.project='';pickerSelection++;pickerPersist();
+  }
+  // Existing projects may be renamed without changing their registration nonce.
+  if(pickerState.activeToken){
+    pickerState.active=S.projects.find(p=>p.scope_token===pickerState.activeToken)?.slug||'';
+  }else if(pickerState.active){
+    pickerState.active='';pickerState.lost=true;pickerPersist();
   }
   return pickerState;
 }
 function pickerSave(fields){
-  Object.assign(pickerPrefs(),fields);
-  try{localStorage.setItem('agent-hq.picker.'+pickerScope,JSON.stringify(pickerState))}catch(_){}
+  Object.assign(pickerPrefs(),fields);pickerPersist();
 }
 function pickerFilter(key,val){
   pickerSave({[key]:val});
@@ -28,12 +42,12 @@ function pickerFilter(key,val){
 }
 function pickerTrack(p){
   if(!p)return;
-  pickerSave({recent:[p.slug,...pickerPrefs().recent.filter(s=>s!==p.slug)].slice(0,30)});
+  pickerSave({recent:[p.scope_token,...pickerPrefs().recent.filter(s=>s!==p.scope_token)].slice(0,30)});
 }
 function pickerStar(id){
   const p=proj(id);if(!p)return;
   const prev=pickerPrefs().favorites;
-  pickerSave({favorites:prev.includes(p.slug)?prev.filter(s=>s!==p.slug):[p.slug,...prev].slice(0,200)});
+  pickerSave({favorites:prev.includes(p.scope_token)?prev.filter(s=>s!==p.scope_token):[p.scope_token,...prev].slice(0,200)});
   render();document.getElementById('picker-star')?.focus();
 }
 function pickerButtons(){
@@ -50,21 +64,22 @@ async function pickerImport(form){
       body:JSON.stringify({action:'project_import',path:form.elements.root.value})});
     result=await r.json();if(!r.ok||!result.ok)throw Error(result.error||'Import failed.');
     // Import opens details directly. Preserve the operator's filters and search.
-    await load();openProject(result.id);toast(result.existing?'Already tracked':'Project imported');
+    await load();if(proj(result.id)?.scope_token!==result.scope_token)throw Error('Project changed. Select again.');openProject(result.id);toast(result.existing?'Already tracked':'Project imported');
   }catch(e){feedback.textContent=e.message||'Cannot reach local server.'}
   finally{button.disabled=false}
 }
 let pickerSelection=0;
 async function pickerSelectBoard(id,go){
+  pickerPrefs();
   const turn=++pickerSelection, p=proj(+id);
   F.project=p?String(p.id):'';
-  pickerSave({active:p?p.slug:'',branch:''});
+  pickerSave({active:p?p.slug:'',activeToken:p?p.scope_token:'',branch:'',lost:false});
   if(go){if(open)closeDrawer();navigate('Tasks')}else render();
   if(!p)return;
   try{
-    const r=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json','X-AgentHQ':'1'},body:JSON.stringify({action:'project_context',id:p.id})});
-    if(!r.ok)return;const data=await r.json();
-    if(data.id===p.id&&turn===pickerSelection&&F.project===String(p.id)){
+    const r=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json','X-AgentHQ':'1'},body:JSON.stringify({action:'project_context',id:p.id,project_token:p.scope_token})});
+    if(r.status===409){await load();return}if(!r.ok)return;const data=await r.json();
+    if(data.id===p.id&&data.scope_token===p.scope_token&&turn===pickerSelection&&F.project===String(p.id)&&pickerPrefs().activeToken===p.scope_token){
       pickerSave({branch:typeof data.branch==='string'?data.branch:''});
       const hint=document.querySelector('[data-picker-branch]');if(hint)hint.textContent=pickerBranchHint();
     }
@@ -72,7 +87,9 @@ async function pickerSelectBoard(id,go){
 }
 function pickerBranchHint(){return pickerPrefs().branch?'Branch at selection: '+pickerPrefs().branch:'Branch not recorded';}
 function pickerContext(){
-  const prefs=pickerPrefs(),p=S.projects.find(x=>x.slug===prefs.active);if(!p)return '';
+  const prefs=pickerPrefs(),p=S.projects.find(x=>x.scope_token===prefs.activeToken&&prefs.activeToken);
+  if(prefs.lost)return '<div class="ws-top-note" role="status">Previous project is no longer available. Choose a repository again or explicitly select Inbox. <button class="btn sm" onclick="pickerSelectBoard(\'\',true)">Use Inbox</button></div>';
+  if(!p)return '';
   return '<p class="ws-top-note"><strong>Task board: '+esc(p.name)+'</strong> · <span data-picker-branch>'+esc(pickerBranchHint())+'</span></p>';
 }
 function openProjectImport(){
