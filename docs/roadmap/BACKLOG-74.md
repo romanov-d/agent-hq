@@ -111,3 +111,30 @@
 | 72 | Org OIDC/SSO with mature IdP, team policy hierarchy | XL | authentic org boundaries, no homegrown identity cryptography | — | PLANNED |
 | 73 | Community benchmark suite and interactive offline demo garden | L | reproducible case reports, no fake stars/testimonials, outside contributors can run without model keys | — | PLANNED |
 | 74 | Extension marketplace + visual workflow builder | XL | graph validates schema, policy reviewed, no uncontrolled third-party execution; native templates before arbitrary plugins | — | PLANNED |
+
+## Дизайн и UX — отдельные проверяемые задачи, привязанные к 74 основным
+
+Источник: [Дизайн-аудит 7 конкурентов](DESIGN-AUDIT.md). Это отдельный UX-поток, не меняет нумерацию и количество 74 основных задач. UX-01–UX-12 принимаются вместе с P0; UX-13–UX-18 относятся к будущим этапам. Приоритет — целостная пользовательская цепочка «проект → attention → запуск → diff → proof», а не новые карточки ради их количества. Визуальный контракт: графит/светлая тема, кобальт только для активного выбора и главного действия, Phosphor Bold, тональные группы, минимум обводок, текст статуса + символ, monospace только у технических артефактов. Новые функции отображают фактические данные; синтетические данные явно маркируются.
+
+| UX ID | Экран / задача | Основные ID | Владелец | Проверяемая приемка | Статус |
+|---|---|---|---|---|---|
+| UX-01 | Первый запуск: выбрать Git-проект, не сканировать диск | 01–02 | A | чистая БД, понятное пустое состояние, явный выбор папки, Git отсутствует — ясная причина | WORKING |
+| UX-02 | Контекст проекта и ветки, переключение, быстрый поиск, прямые ссылки | 02–03 | A | проект/ветка видны на рабочих экранах, два репо не смешиваются; recent, keyboard, refresh и deep link сохраняют контекст; длинный путь раскрывается безопасно | WORKING |
+| UX-03 | Attention Inbox как главный экран | 04–06, 09–10 | B | приоритет unmet approvals/failed proof/expired, строка задача+причина+время+одно действие, пустое/недоступное состояние не выглядит успехом | WORKING |
+| UX-04 | Прогресс и статус: выполнено агентом не равно проверено | 05–06 | B+C | название+различимый значок, прогресс только по действительному proof, lease/heartbeat отличимы от результата, retries не удваивают completed | WORKING |
+| UX-05 | Compact mission/task board и список сессий | 09–10 | B | визуально компактные строки, фильтр только списка, поиск/архив/восстановление, действие на конкретной записи, без горизонтального overflow | WORKING |
+| UX-06 | Run inspector и честный журнал событий | 06–08 | C | одна лента real events, свернутые подробности, timestamps; cancel/stop scoped and explicit, удержание выбранного run после refresh; failure/stale not green | WORKING |
+| UX-07 | Review inspector, файлы и diff текущего SHA | 12–15 | D | exact base/head видны; действия открытия diff и proof не теряют проект; stale proof сохранен как исторический, red/unknown/incomplete различимы | WORKING |
+| UX-08 | Readiness / Evidence: итог словами, затем действие | 11–14 | D | каждая проверка с source/time/version, real artifact vs example, два missing checks отображены unknown, экспорт настоящего отчета | WORKING |
+| UX-09 | Skills и MCP project scope | 16–18 | E | provenance, version, permissions, enabled, advertised tools, verified connection и actual execution отдельны; одна понятная кнопка безопасного следующего шага | WORKING |
+| UX-10 | Policy explain: блокировки и согласование | 19 | F | scope, точное действие и причина allow/ask/deny, не предлагает обход, approval пересчитывается при изменении plan; UI не обещает OS sandbox | WORKING |
+| UX-11 | Backup / export / restore и пустое состояние | 20 | A | показан источник, destination и состав; опасные операции отдельно и явно; восстановление не скрывает сбой | WORKING |
+| UX-12 | Интегрированная визуальная приемка всех P0 экранов | 01–20 | Координатор + A–F | Chromium + WebKit, 320/390/768/1440, light/dark, keyboard/focus, длинные пути/SHA, meaningful labels, selected context сохраняется, нет пустой кнопки; скрины сделаны на synthetic local fixture | OPEN |
+| UX-13 | Provider picker с доступными capabilities, профили и onboarding | 21–25 | TBD | unsupported выключено и объяснено, display конкретной проверенной интеграции | PLANNED |
+| UX-14 | Workstream/dag coordinator, подтверждения и handoff | 26–31, 38 | TBD | список дочерних задач, граф зависимости, блокеры и один clear next step | PLANNED |
+| UX-15 | Workspace preview и review/automation panel | 32–40 | TBD | терминал/preview открываются по действию, PR/review и workflow run история связаны с proof | PLANNED |
+| UX-16 | Отчеты эффективности, docs и история readiness | 41–43, 66–67 | TBD | метрики только recorded data/unknown, сравнение на одинаковых задачах, no fake savings | PLANNED |
+| UX-17 | Remote/PWA: список → run → proof, pairing и права | 44–60 | TBD | revocable auth, мобильный back сохраняет позицию; scoped approvals, никаких публичных raw shell | PLANNED |
+| UX-18 | Экосистема расширений, skills store, visual workspace | 61–74 | TBD | version/license/capability permission manifest, явная установка, inspect/revoke, no arbitrary execution | PLANNED |
+
+Порядок обязательной общей визуальной приемки: import A и B → переключение/переход по ссылке → реальная задача и попытка → блокировка или failed evidence → repair на новом SHA → proof → scoped tools → policy/backup. Никаких скриншотов конкурентов в продукте; источники остаются в DESIGN-AUDIT.md.
