@@ -34,7 +34,7 @@ Visit `http://127.0.0.1:7788`. The browser shows stored data and definitions ret
 
 ### Mission control
 
-Missions separate a task's status, an individual attempt's checkpoint and the independent evidence on that exact commit. An expired lease can be recorded as interrupted. A valid lease is not proof that the worker is still running. Requeue never launches a new worker. Start a trusted run or verification explicitly with the CLI from your chosen project; the [README](../README.md#run-a-mission) includes the commands.
+Missions separate a task's status, an individual attempt's checkpoint and the independent evidence on that exact commit. Historical passes are audit history, not current proof; exported handoffs preserve the raw result and mark `historical` / `proof_current` explicitly. Mission verification covers declared task checks, not optional Review Packet security, visual and crash requirements. See [the review packet](review-packet.md). An expired lease can be recorded as interrupted. A valid lease is not proof that the worker is still running. Requeue never launches a new worker. Start a trusted run or verification explicitly with the CLI from your chosen project; the [README](../README.md#run-a-mission) includes the commands.
 
 ![Mission control with the synthetic recovery example](img/mission-dark-v06.png)
 

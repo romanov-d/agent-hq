@@ -43,7 +43,12 @@ def page(p, changes=None, notes=()):
         "<article>Tests · "+E(p["tests"]["status"])+"<small>"+str(len(p["tests"]["runs"]))+" recorded / "+str(p["tests"]["declared"])+" declared · local mission ledger · "+stamp(p["tests"]["recorded_at"])+" · "+E(", ".join(p["tests"]["runner_versions"]) or "version not recorded")+"</small></article>"]
     for k in p["required"] or []:
         a=p["artifacts"].get(k)
-        s.append("<article>"+E(k)+" · "+(E(a["observed"])+"<small>"+E(a["origin"])+" · "+stamp(a["recorded_at"])+" · validator v1 · "+E(a["report_sha256"])+"</small>" if a else "unknown <small>No evidence · source, time and tool version unknown. Run or import the declared check.</small>")+"</article>")
+        extra=""
+        if k=="security" and a and "known_findings" in a:
+            extra="<small>Known findings: %d · Coverage: %s</small>"%(a["known_findings"],E(a["coverage"]))
+            for tool in a["scanners"]:
+                extra+="<small>"+E(tool["name"])+" · "+E(tool["status"])+" · "+(str(tool["findings"])+" findings" if tool["findings"] is not None else "count unknown")+" · "+E(tool.get("version","version unknown"))+"</small>"
+        s.append("<article>"+E(k)+" · "+(E(a["observed"])+"<small>"+E(a["origin"])+" · "+stamp(a["recorded_at"])+" · validator v1 · "+E(a["report_sha256"])+"</small>" if a else "unknown <small>No evidence · source, time and tool version unknown. Run or import the declared check.</small>")+extra+"</article>")
     s.append("<h2>Repository readiness</h2><small>Git tree · commit time "+stamp(p["readiness"]["commit_time"])+" · inspector v1. Tracked files are signals, not proof that a command passed.</small>")
     for r in p["readiness"]["categories"]:
         names=", ".join(a["path"] for a in r["anchors"])

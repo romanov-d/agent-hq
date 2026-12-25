@@ -67,13 +67,19 @@ def security(r, ctx):
     scanners = r["scanners"]
     require(isinstance(scanners, list) and len(scanners) == 3 and
             {s["name"] for s in scanners} == {"gitleaks","semgrep","osv-scanner"}, "missing scanners")
-    states, provenance, total = [], [], 0
+    states, provenance, scanner_summary, total = [], [], [], 0
     for s in scanners:
         state, count = s["status"], s["findings"]
         require(state in ("pass", "findings", "not_verified"), "unknown scanner state")
         require(count is None and state == "not_verified" or type(count) is int and count >= 0,
                 "invalid finding count")
         total += count or 0
+        meta = dict(name=s["name"], status=state, findings=count)
+        if isinstance(s.get("version"), str) and re.fullmatch(r"[a-zA-Z0-9._+\-]{1,60}", s["version"]):
+            meta["version"] = s["version"]
+        if isinstance(s.get("executable_sha256"), str) and SHA256.fullmatch(s["executable_sha256"]):
+            meta["executable_sha256"] = s["executable_sha256"]
+        scanner_summary.append(meta)
         if state == "pass":
             require(count == 0 and positive_run(s.get("evidence")), "invalid clean scan")
             record = dict(name=s["name"], version=version(s["version"]), executable_sha256=sha256(s["executable_sha256"]))
@@ -92,7 +98,11 @@ def security(r, ctx):
     derived = "not_verified" if "not_verified" in states else "findings" if "findings" in states else "pass"
     require(derived == r["status"] and type(r["known_findings"]) is int and total == r["known_findings"],
             "inconsistent security report")
-    return dict(observed={"not_verified":"unknown","findings":"fail","pass":"pass"}[derived], tools=provenance)
+    # Native report prioritizes coverage state. A known positive finding,
+    # including a partial scan, remains a red signal in the gate.
+    return dict(observed="fail" if total else "unknown" if derived=="not_verified" else "pass",
+                coverage="incomplete" if derived=="not_verified" else "complete",
+                known_findings=total, scanners=scanner_summary, tools=provenance)
 
 
 def visual(r, ctx, screenshot, document):

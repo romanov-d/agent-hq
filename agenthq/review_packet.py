@@ -10,7 +10,7 @@ from .review_reports import KINDS, canonical, digest, load, read, summarize
 def context(conn, aid):
     require(type(aid) is int and 0 < aid < 2**63, "positive attempt ID required")
     r = conn.execute("""SELECT a.id AS attempt,a.checkpoint_sha AS head,a.status AS attempt_status,
-        t.id AS task,t.checks_json,m.id AS mission,m.base_sha AS base,p.path AS repo,
+        t.id AS task,t.checks_json,t.status AS task_status,m.id AS mission,m.base_sha AS base,p.path AS repo,
         (SELECT max(b.id) FROM mission_attempts b WHERE b.task_id=t.id) AS latest
         FROM mission_attempts a JOIN mission_tasks t ON t.id=a.task_id JOIN missions m ON m.id=t.mission_id
         JOIN projects p ON p.id=m.project_id WHERE a.id=?""",(aid,)).fetchone()
@@ -145,7 +145,7 @@ def packet(conn, aid):
     if requirements is None: reasons.append("No pinned evidence policy.")
     if c["latest"]!=aid: reasons.append("Superseded attempt.")
     if tests["status"]!="pass": reasons.append("Declared test proof is not green.")
-    if c["attempt_status"]!="verified": reasons.append("Attempt not verified by the local checker.")
+    if c["attempt_status"]!="verified" or c["task_status"]!="verified": reasons.append("Attempt not verified by the local checker.")
     for kind in requirements or []:
         a=attach.get(kind)
         if not a: reasons.append(kind+": no artifact")

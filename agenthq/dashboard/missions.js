@@ -32,20 +32,25 @@ function taskInspector(t, attempts, proofs){
   const current=attempts.find(a=>a.id===inspectedRuns.get(t.id))||attempts.find(a=>a.id===t.current_attempt_id);
   const runTabs=attempts.length>1?'<div class="run-choices" role="group" aria-label="Inspect attempt">'+attempts.map(a=>'<button type="button" class="btn" data-inspect-attempt="'+mid(a.id)+'" aria-pressed="'+(a===current)+'">Attempt #'+mid(a.id)+'</button>').join('')+'</div>':'';
   const live=attempts.find(a=>a.id===t.current_attempt_id);
+  const historical=current&&current.id!==t.current_attempt_id;
+  const inspectedStatus=current&&!historical&&current.status==='verified'&&t.proof_current!==true?'unproven':current?displayAttemptStatus(current):'queued';
   const title=missionHeading('list-checks','Task inspector','<span class="num muted small">#'+mid(t.id)+'</span>')
     +'<div class="inspect-title"><h3>'+esc(t.title)+'</h3>'+mtStatus(effectiveStatus(t)==='running'&&live?displayAttemptStatus(live):effectiveStatus(t))+'</div>';
   const depends=t.depends_on||[];
   const items=(current?[current]:[]).map(a=>{
     const sha=shortSha(a.checkpoint_sha);
-    return '<div class="record attempt"><div class="rowhead"><b>Attempt #'+mid(a.id)+'</b>'+mtStatus(displayAttemptStatus(a))+'</div>'
+    return '<div class="record attempt"><div class="rowhead"><b>Attempt #'+mid(a.id)+'</b>'+(historical?'<span class="tag">Historical · '+esc(MSTATUS[displayAttemptStatus(a)]||'Unknown')+'</span>':mtStatus(inspectedStatus))+'</div>'
       +runtimeDetails(a)+'<div class="record-detail">'+esc(a.owner||'Unassigned')+(a.worktree_name?' · '+esc(a.worktree_name):'')+'</div>'
       +'<div class="record-detail">'+(sha?'<code title="'+esc(a.checkpoint_sha)+'">'+sha+'</code> · <a target="_blank" rel="noopener" title="Open checkpoint review in a new tab" href="/review/'+mid(a.id)+'">Review packet &amp; diff</a>':'No checkpoint')+(effectiveStatus(a)==='running'&&a.lease_expires_at?' · Lease until '+esc(stamp(a.lease_expires_at)):'')+'</div></div>';
   }).join('');
   const proofRows=proofs.filter(p=>current&&p.attempt_id===current.id).map(e=>{
     const sha=shortSha(e.sha), checks=e.results||[];
-    const passed=e.passed===true;
-    return '<div class="proof '+(passed?'proof-pass':'proof-fail')+'"><div class="rowhead"><b>'+icon(passed?'check':'warning',16)+(passed?'Checks passed':'Checks failed')+'</b><code title="'+esc(sha?e.sha:'')+'">'+esc(sha||'No SHA')+'</code></div>'
-      +'<div class="small muted">'+(e.attempt_id!==t.current_attempt_id||e.sha!==current?.checkpoint_sha?'Historical checkpoint · ':'')+'Attempt #'+mid(e.attempt_id)+' · '+esc(stamp(e.created_at))+'</div>'
+    const passed=e.passed===true, stale=historical||e.sha!==current?.checkpoint_sha;
+    const validPass=passed&&t.proof_current===true&&!stale;
+    const kind=stale||passed&&!validPass?'proof-historical':validPass?'proof-pass':'proof-fail';
+    const label=stale?'Historical '+(passed?'pass':'failure')+' · not current proof':validPass?'Checks passed':passed?'Recorded pass · not current proof':'Checks failed';
+    return '<div class="proof '+kind+'"><div class="rowhead"><b>'+icon(stale||passed&&!validPass?'clock':validPass?'check':'warning',16)+label+'</b><code title="'+esc(sha?e.sha:'')+'">'+esc(sha||'No SHA')+'</code></div>'
+      +'<div class="small muted">'+(stale?'Historical checkpoint · ':'')+'Attempt #'+mid(e.attempt_id)+' · '+esc(stamp(e.created_at))+'</div>'
       +checks.map((r,i)=>'<div class="record result-check"><span>'+esc(r.label||'Check')+' '+(i+1)+'</span><span class="num">'+(r.timed_out?'Timed out':r.output_truncated?'Output limit reached':Number.isInteger(r.exit_code)?'Exit '+r.exit_code:'No exit code')+(Number.isFinite(r.duration_ms)?' · '+r.duration_ms+' ms':'')+'</span></div>').join('')+'</div>';
   }).join('');
   const remaining=Math.max(0,(t.max_attempts||0)-(t.attempt_count||0));
@@ -56,9 +61,9 @@ function taskInspector(t, attempts, proofs){
     +'<a class="btn" data-run-export="'+mid(current.id)+'" href="/api/handoff/'+mid(t.id)+'/'+mid(current.id)+'" download="agent-hq-run-'+mid(current.id)+'.json">Download JSON</a></div>'
     +'<div class="small muted">Exact checkpoint, proof and redacted events.</div>'
     +(current.status==='running'&&!current.lease_expired&&current.runtime?.handle&&!current.runtime.ended_at?'<div class="record">Stop from the registered project:</div><code>agent-hq mission cancel '+mid(t.id)+' --attempt '+mid(current.id)+'</code>':'')+'</div>':'';
-  const runSection=current?'<div class="chunk"><h4>'+icon('clock',17)+'Run inspector</h4>'+runTabs+'<details data-run-details="'+mid(current.id)+'"'+(openedRunDetails.has(current.id)?' open':'')+'><summary data-run-summary="'+mid(current.id)+'">Attempt #'+mid(current.id)+' · '+esc(MSTATUS[displayAttemptStatus(current)]||'Unknown')+'</summary>'+items+'</details></div>':'';
+  const runSection=current?'<div class="chunk"><h4>'+icon('clock',17)+'Run inspector</h4>'+runTabs+'<details data-run-details="'+mid(current.id)+'"'+(openedRunDetails.has(current.id)?' open':'')+'><summary data-run-summary="'+mid(current.id)+'">Attempt #'+mid(current.id)+' · '+(historical?'Historical · ':'')+esc(MSTATUS[inspectedStatus]||'Unknown')+'</summary>'+items+'</details></div>':'';
   return title+recovery+runSection+controls+(depends.length?'<div class="record dependency">Depends on '+depends.map(id=>'#'+mid(id)).join(', ')+'</div>':'')
-    +'<div class="chunk"><div class="rowhead"><h4>'+icon('shield-check',17)+'Verification evidence</h4><span class="small muted">'+(Number(t.check_count)||0)+' configured check'+(Number(t.check_count)===1?'':'s')+'</span></div>'
+    +'<div class="chunk"><div class="rowhead"><h4>'+icon('shield-check',17)+'Verification evidence</h4><span class="small muted">'+(Number(t.check_count)||0)+' configured check'+(Number(t.check_count)===1?'':'s')+'</span></div><div class="small muted">Mission verification covers declared checks. A review packet may also require other evidence.</div>'
     +(proofRows||noRows(current&&current.checkpoint_sha?'Checkpoint saved. No check result has been recorded.':'No evidence yet. A checkpoint alone is not proof.'))+'</div>'
     +(current?'':noRows('No attempt has been claimed.'));
 }

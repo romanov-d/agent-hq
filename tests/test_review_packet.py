@@ -8,7 +8,7 @@ import sys
 import unittest
 from unittest.mock import patch
 import test_proof as fixture
-from agenthq import mission, review_packet as rp, review_ui
+from agenthq import mission, run_monitor, review_packet as rp, review_ui
 from agenthq.review_git import diff, readiness
 from agenthq.review_reports import canonical, digest, summarize
 
@@ -33,6 +33,53 @@ class Review(unittest.TestCase):
                             "section/<sample>.txt":"local fixture only"})
         if kinds is not None: rp.declare(self.conn,self.aid,kinds)
         return rp.context(self.conn,self.aid)
+
+    def supersede_fixture(self):
+        # A normal verified task cannot be requeued. Simulate an imported ledger
+        # that intentionally kept historical success when starting a new attempt.
+        with self.conn:
+            self.conn.execute("UPDATE mission_tasks SET status='failed' WHERE id=?",(self.tid,))
+        mission.requeue(self.conn,self.tid)
+        job=mission.claim_next(self.conn,self.mid,"new-worker")
+        aid=job["attempt_id"]
+        old=self.sha
+        (self.tree/"ui.html").write_text("<h1>New synthetic candidate</h1>")
+        self.git(self.tree,"add",".")
+        self.git(self.tree,"commit","-qm","new candidate")
+        sha=self.git(self.tree,"rev-parse","HEAD")
+        # No execution is authorized on the old worktree; preserve the exact
+        # commits but only record the next attempt's review checkpoint.
+        mission.checkpoint(self.conn,self.tid,job["lease_token"],sha,str(self.tree))
+        mission.finish_attempt(self.conn,self.tid,job["lease_token"],"review")
+        return aid,sha,old
+
+    def test_historical_success_is_not_current_or_green(self):
+        self.init();self.verify()
+        before=run_monitor.handoff(self.conn,self.tid,self.aid)
+        self.assertTrue(before["proof_current"]);self.assertFalse(before["historical"])
+        aid,sha,old=self.supersede_fixture()
+        previous=run_monitor.handoff(self.conn,self.tid,self.aid)
+        self.assertTrue(previous["historical"])
+        self.assertFalse(previous["proof_current"])
+        e=previous["evidence"][0];self.assertTrue(e["passed"]);self.assertTrue(e["historical"]);self.assertFalse(e["proof_current"])
+        self.assertEqual(e["sha"],old)
+        self.assertTrue(rp.packet(self.conn,self.aid)["historical"])
+        self.assertEqual(rp.packet(self.conn,self.aid)["verdict"],"incomplete")
+        current=run_monitor.handoff(self.conn,self.tid,aid)
+        self.assertEqual(current["checkpoint_sha"],sha);self.assertFalse(current["historical"])
+        self.assertFalse(current["proof_current"]);self.assertEqual(current["evidence"],[])
+        self.assertEqual(mission.get_mission(self.conn,self.mid)["verified_count"],0)
+        self.assertEqual(rp.packet(self.conn,aid)["tests"]["status"],"unknown")
+
+    def test_stale_sha_handoff_preserves_raw_record_without_current_proof(self):
+        self.init();self.verify()
+        with self.conn:
+            self.conn.execute("UPDATE mission_attempts SET checkpoint_sha=? WHERE id=?",(self.base,self.aid))
+        stale=run_monitor.handoff(self.conn,self.tid,self.aid)
+        self.assertFalse(stale["historical"]);self.assertFalse(stale["proof_current"])
+        self.assertTrue(stale["evidence"][0]["historical"])
+        self.assertFalse(stale["evidence"][0]["proof_current"])
+        self.assertEqual(mission.get_mission(self.conn,self.mid)["verified_count"],0)
 
     def test_exact_git_readiness_and_diff(self):
         self.init()
@@ -78,6 +125,24 @@ class Review(unittest.TestCase):
         self.init(failing=True); self.verify()
         self.assertEqual(rp.packet(self.conn,self.aid)["verdict"],"fail")
         with self.assertRaises(ValueError):rp.declare(self.conn,self.aid,["security"])
+
+    def test_partial_security_with_known_findings_is_red(self):
+        c=self.init(kinds=["security"]);self.verify()
+        sample={"schema":1,"source_sha":self.sha,"snapshot_files":3,"status":"not_verified",
+                "known_findings":2,"scanners":[
+                    {"name":"gitleaks","status":"findings","findings":2,"version":"8.30.1","scope":"NOT_EXPORT_FIXTURE"},
+                    {"name":"semgrep","status":"not_verified","findings":None},
+                    {"name":"osv-scanner","status":"not_verified","findings":None}]}
+        p=self.root/"partial.json";raw=canonical(sample);p.write_bytes(raw)
+        record=rp.import_report(self.conn,self.aid,"security",p,digest(raw),self.sha,fixture=True)
+        self.assertEqual((record["observed"],record["coverage"],record["known_findings"]),("fail","incomplete",2))
+        self.assertEqual({x["name"]:x["status"] for x in record["scanners"]},
+                         {"gitleaks":"findings","semgrep":"not_verified","osv-scanner":"not_verified"})
+        packet=rp.packet(self.conn,self.aid)
+        self.assertEqual(packet["verdict"],"fail")
+        self.assertNotIn("NOT_EXPORT_FIXTURE",str(packet))
+        self.assertIn("Known findings: 2",review_ui.page(packet))
+        self.assertIn("Coverage: incomplete",review_ui.page(packet))
 
     def test_security_native_fixture_binding_and_forgery(self):
         ctx=self.init(kinds=["security"])

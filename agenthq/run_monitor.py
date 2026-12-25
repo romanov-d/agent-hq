@@ -122,12 +122,21 @@ def handoff(conn, task_id, attempt_id=None):
     attempt = next((r for r in s["attempts"] if r["id"] == aid and r["task_id"] == task_id), None)
     if aid is not None and not attempt:
         raise ValueError("Attempt is not part of this task")
-    proof = [{"evidence_id": p["id"], "sha": p["sha"], "passed": p["passed"],
-              "check_count": len(p["results"]), "created_at": p["created_at"]}
-             for p in s["evidence"] if p["attempt_id"] == aid]
+    checkpoint = (attempt or {}).get("checkpoint_sha") or None
+    historical = aid is not None and aid != task["current_attempt_id"]
+    proof = []
+    for p in s["evidence"]:
+        if p["attempt_id"] != aid:
+            continue
+        stale = historical or p["sha"] != checkpoint
+        proof.append({"evidence_id": p["id"], "sha": p["sha"], "passed": p["passed"],
+                      "historical": stale,
+                      "proof_current": not stale and bool(task["proof_current"]) and p["passed"],
+                      "check_count": len(p["results"]), "created_at": p["created_at"]})
     return {"schema": 1, "mission_id": task["mission_id"], "task_id": task_id, "attempt_id": aid,
             "status": attempt["status"] if attempt else task["status"],
-            "checkpoint_sha": (attempt or {}).get("checkpoint_sha") or None,
+            "historical": historical, "proof_current": any(p["proof_current"] for p in proof),
+            "checkpoint_sha": checkpoint,
             "runtime": (attempt or {}).get("runtime", unobserved()), "evidence": proof,
             "events": [clean_event(e) for e in s["events"]
                        if e["task_id"] == task_id and (attempt_id is None or e["attempt_id"] == aid)]}
