@@ -29,7 +29,7 @@ async function main(){
         if(save) await page.screenshot({path:path.join(output,'packet-'+browser+'.png')});
         const summary=page.locator('details > summary').filter({hasText:'ui.html'});await summary.focus();await page.keyboard.press('Space');assert.ok(await summary.locator('..').getAttribute('open')!==null);
         assert.match(await summary.locator('..').textContent(),/@@/);
-        await summary.scrollIntoViewIfNeeded();
+        await summary.evaluate(el=>el.scrollIntoView({block:"start"}));
         if(save) await page.screenshot({path:path.join(output,'diff-'+browser+'.png')});
         assert.equal((await page.request.get(url+'?path=fake')).status(),404);
         assert.equal((await page.request.get(url+'/extra')).status(),404);
