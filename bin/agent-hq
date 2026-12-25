@@ -585,6 +585,8 @@ def main():
     sub.add_parser("status").set_defaults(fn=cmd_status)
     sub.add_parser("codex-hooks", help="print Codex hooks JSON with absolute paths").set_defaults(fn=cmd_codex_hooks)
 
+    from agenthq.policy_cli import parsers as policy_parsers
+    policy_parsers(sub)
     mission_parsers(sub)
     crash_lab_parsers(sub)
     security_gate_parsers(sub)
@@ -699,6 +701,8 @@ def main():
     sandbox_store.configure(sub)
 
     args = ap.parse_args()
+    if hasattr(args, "policy_handler"):
+        sys.exit(args.policy_handler(args))
     try:
         fn = getattr(args, "fn", None) or cmd_status
         if fn in (sandbox_store.dispatch, cmd_install, cmd_codex_hooks, cmd_crash_lab, cmd_security_gate, cmd_visual_proof):
