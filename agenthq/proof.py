@@ -465,6 +465,16 @@ def _verify(conn, task_id, budget, expected_attempt_id):
                 result, _ = _run(actual, tree, env, timeout, _OUTPUT_LIMIT, budget=budget)
             _directory(str(tree))
             _layout(repo, tree, name, sha, env, budget=budget, base=base)
+            # Capture only the version of the already selected trusted runtime.
+            # Older evidence legitimately has no such field; never infer its version later.
+            if argv[0] in ("python","python3"):
+                tool_version = "Python %d.%d.%d" % sys.version_info[:3]
+            else:
+                found, text = _run([actual[0], "--version"], home, env, 3, 512, retain=True, budget=budget)
+                version_text = text.decode("ascii", "ignore").strip()
+                tool_version = version_text if found["passed"] and re.fullmatch(r"[a-zA-Z0-9 .()+_-]{1,96}", version_text) else None
+            if tool_version:
+                result["tool_version"] = tool_version
             results.append(dict(result, argv=argv))
             if not result["passed"]:
                 break

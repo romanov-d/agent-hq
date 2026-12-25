@@ -373,6 +373,11 @@ def _proof_rows(checks, results, passed):
             row["duration_ms"] = _integer(raw["duration_ms"], "duration", 0, 2**53-1)
         if "output_bytes" in raw:
             row["output_bytes"] = _integer(raw["output_bytes"], "byte count", 0, 2**53-1)
+        if "tool_version" in raw:
+            version = raw["tool_version"]
+            if not isinstance(version, str) or not re.fullmatch(r"[a-zA-Z0-9 .()+_-]{1,96}", version):
+                raise ValueError("Invalid checker version")
+            row["tool_version"] = version
         if "output_sha256" in raw:
             digest = raw["output_sha256"]
             if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):

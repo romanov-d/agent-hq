@@ -39,7 +39,7 @@ function taskInspector(t, attempts, proofs){
     const sha=shortSha(a.checkpoint_sha);
     return '<div class="record attempt"><div class="rowhead"><b>Attempt #'+mid(a.id)+'</b>'+mtStatus(displayAttemptStatus(a))+'</div>'
       +runtimeDetails(a)+'<div class="record-detail">'+esc(a.owner||'Unassigned')+(a.worktree_name?' · '+esc(a.worktree_name):'')+'</div>'
-      +'<div class="record-detail">'+(sha?'<code title="'+esc(a.checkpoint_sha)+'">'+sha+'</code>':'No checkpoint')+(effectiveStatus(a)==='running'&&a.lease_expires_at?' · Lease until '+esc(stamp(a.lease_expires_at)):'')+'</div></div>';
+      +'<div class="record-detail">'+(sha?'<code title="'+esc(a.checkpoint_sha)+'">'+sha+'</code> · <a target="_blank" rel="noopener" title="Open checkpoint review in a new tab" href="/review/'+mid(a.id)+'">Review packet &amp; diff</a>':'No checkpoint')+(effectiveStatus(a)==='running'&&a.lease_expires_at?' · Lease until '+esc(stamp(a.lease_expires_at)):'')+'</div></div>';
   }).join('');
   const proofRows=proofs.filter(p=>current&&p.attempt_id===current.id).map(e=>{
     const sha=shortSha(e.sha), checks=e.results||[];

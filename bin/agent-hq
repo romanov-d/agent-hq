@@ -599,6 +599,8 @@ def main():
 
     from agenthq.policy_cli import parsers as policy_parsers
     policy_parsers(sub)
+    from agenthq.review_cli import parsers as review_parsers
+    review_parsers(sub)
     mission_parsers(sub)
     crash_lab_parsers(sub)
     security_gate_parsers(sub)

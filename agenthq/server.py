@@ -178,6 +178,19 @@ class Handler(BaseHTTPRequestHandler):
         if not self._host_ok():
             return self._send(403, {"error": "forbidden host"})
         path = self.path.split("?")[0]
+        review = re.fullmatch(r"/review/([1-9][0-9]{0,17})(/packet\.json)?", path)
+        if review and self.path == path:
+            from agenthq.review_ui import dashboard
+            try:
+                with closing(core.connect()) as conn:
+                    conn.execute("BEGIN")
+                    if review.group(2):
+                        from agenthq.review_packet import packet
+                        return self._send(200, packet(conn, int(review.group(1))))
+                    content = dashboard(conn, int(review.group(1)))
+                return self._send(200, content, "text/html; charset=utf-8")
+            except (ValueError, OSError):
+                return self._send(404, {"error":"Exact review checkpoint or evidence unavailable"})
         if path == "/api/state":
             with closing(core.connect()) as conn:
                 # One read transaction pins mission counts, evidence and events to the same snapshot.
