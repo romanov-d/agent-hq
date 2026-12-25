@@ -40,7 +40,7 @@
 | 16 | Skills Registry: inspect, enable/disable, pin version, permissions, uninstall | M | no install scripts, явный список прав/версий и лицензии | E | WORKING |
 | 17 | Пакет полезных preinstalled skills (design, frontend, backend, QA, security, architecture, docs, performance) | M | workflows с acceptance, примеры реальных запусков; skills не обещают магию | E | WORKING |
 | 18 | MCP registry: ручное подключение, local/HTTP, scope/readiness, tool catalog | M | handshake и разрешения не путаются с реальным tool execution; untrusted MCP off по умолчанию | E | WORKING |
-| 19 | Policy dry-run: allow/ask/deny по argv/cwd/path/tool/action, deny wins | M | symlink/путь вовне/обход/подмена плана fail closed; это policy, не OS sandbox | F | OPEN |
+| 19 | Policy dry-run: allow/ask/deny по argv/cwd/path/tool/action, deny wins | M | symlink/путь вовне/обход/подмена плана fail closed; это policy, не OS sandbox | F | WORKING |
 | 20 | Local backup/export/reset sandbox и понятное пустое состояние | S | backup restore/DB migration без утери задач и без секретов | A | WORKING |
 
 ### P1. Полноценное агентное рабочее пространство (23 задачи)
