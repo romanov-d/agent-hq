@@ -19,21 +19,52 @@ function overviewTask(t){
     +(t.blocked_by?'<span class="ov-blocker">'+esc(t.blocked_by)+'</span>':'')+'</span>'+pill('s-'+state,TST[state])+icon('arrow-right',16)+'</button>';
 }
 function overviewMission(m,tasks){
-  const own=tasks.filter(t=>t.mission_id===m.id), verified=own.filter(t=>t.status==='verified').length, total=own.length;
-  const statuses=own.map(effectiveStatus), state=total&&verified===total?'verified':['running','review','failed','expired','interrupted','blocked','queued'].find(x=>statuses.includes(x))||'queued';
+  const own=tasks.filter(t=>t.mission_id===m.id), verified=own.filter(t=>t.proof_current===true).length, total=own.length;
+  const statuses=own.map(effectiveStatus), state=total&&verified===total?'verified':['running','review','unproven','failed','expired','interrupted','blocked','queued'].find(x=>statuses.includes(x))||'queued';
   const pct=total?Math.floor(verified*100/total):0;
   return '<button class="ov-mission" data-overview-mission="'+mid(m.id)+'"><span class="ov-mission-name">'+icon('target',18)+'<strong>'+esc(m.title)+'</strong></span>'
     +mtStatus(state)+'<span class="ov-mini-progress"><i style="width:'+pct+'%"></i></span><span class="small muted num">'+verified+'/'+total+'</span>'+icon('arrow-right',15)+'</button>';
 }
 function overviewProject(p,openTasks,missionData){
   const projectTasks=openTasks.filter(t=>t.project_id===p.id), mids=new Set(missionData.missions.filter(m=>m.project_id===p.id).map(m=>m.id));
-  const mtasks=missionData.tasks.filter(t=>mids.has(t.mission_id)), verified=mtasks.filter(t=>t.status==='verified').length;
+  const mtasks=missionData.tasks.filter(t=>mids.has(t.mission_id)), verified=mtasks.filter(t=>t.proof_current===true).length;
   return '<button class="ov-project" data-overview-project="'+mid(p.id)+'"><span class="ov-project-icon">'+icon('folder',21)+'</span><span class="ov-project-info"><strong>'+esc(p.name)+'</strong><span>'+esc(SECT[p.section]||'Project')+' · '+projectTasks.length+' open task'+(projectTasks.length===1?'':'s')+'</span></span>'
     +(mtasks.length?'<span class="ov-project-progress">'+icon('shield-check',16)+'<span class="num">'+verified+'/'+mtasks.length+'</span></span>':'')+icon('arrow-right',16)+'</button>';
 }
+function attentionInbox(data){
+  const heading=ovHeading('warning','Attention inbox');
+  const offline=document.getElementById('server-state')?.dataset.state==='offline';
+  if(offline||!Array.isArray(data.tasks)||!Array.isArray(data.attempts)||!Array.isArray(data.evidence)){
+    return '<section class="ov-section wb-attention" aria-label="Attention inbox">'+heading+ovEmpty('Attention state unavailable','Refresh the local connection before acting. No current status is confirmed.')+'</section>';
+  }
+  const last=new Map((data.events||[]).filter(e=>e.task_id).map(e=>[e.task_id,e.created_at]));
+  const ds=data.tasks||[], attempts=new Map((data.attempts||[]).map(r=>[r.id,r]));
+  const proofs=new Map((data.evidence||[]).map(r=>[r.attempt_id,r]));
+  const items=[];
+  for(const t of ds){
+    const a=attempts.get(t.current_attempt_id), p=proofs.get(t.current_attempt_id);
+    const reason=t.lease_expired?'Lease expired':t.status==='running'&&a?.runtime?.health==='stale'?'Worker heartbeat stale':
+      t.status==='failed'&&p?.passed===false&&p.sha===a?.checkpoint_sha?'Proof failed':
+      t.status==='review'?'Awaiting proof':t.status==='verified'&&!t.proof_current?'Proof not current':
+      ({blocked:'Blocked',interrupted:'Interrupted',failed:'Worker failed'})[t.status];
+    const ts=t.lease_expired?a?.lease_expires_at:reason==='Worker heartbeat stale'?a.runtime?.last_ping_at:reason==='Proof failed'?p?.created_at:last.get(t.id);
+    if(reason) items.push({title:t.title, reason, time:ts?stamp(ts):'Time not recorded', target:'data-overview-mission="'+mid(t.mission_id)+'" data-attention-task="'+mid(t.id)+'"'});
+  }
+  for(const t of S.tasks.filter(isOpen)){
+    const reason=({blocked:'Blocked',review:'Needs review'})[t.status]||(t.due&&t.due<S.today?'Overdue':'');
+    if(reason)items.push({title:t.title,reason,time:reason==='Overdue'?'Due '+t.due:t.created_at?'Created '+t.created_at:'Time not recorded',target:'data-overview-task="'+mid(t.id)+'"'});
+  }
+  const action={'Lease expired':'Inspect lease','Worker heartbeat stale':'Inspect worker','Proof failed':'Inspect checks',
+    'Awaiting proof':'Review checkpoint','Needs review':'Review task','Proof not current':'Inspect checkpoint',
+    'Blocked':'Inspect blocker','Overdue':'Open task','Interrupted':'Inspect attempt','Worker failed':'Inspect worker'};
+  const order=['Lease expired','Proof failed','Proof not current','Worker heartbeat stale','Worker failed','Interrupted','Blocked','Overdue','Awaiting proof','Needs review'];
+  items.sort((a,b)=>order.indexOf(a.reason)-order.indexOf(b.reason));
+  const row=x=>'<button class="ov-task" '+x.target+'><span class="ov-task-icon p1">'+icon('warning',17)+'</span><span class="ov-task-info"><strong>'+esc(x.title)+'</strong><span class="ov-task-meta">'+esc(x.reason)+' · '+esc(x.time)+'</span></span><span class="small muted wb-attention-action">'+esc(action[x.reason])+'</span>'+icon('arrow-right',16)+'</button>';
+  return '<section class="ov-section wb-attention" aria-label="Attention inbox">'+ovHeading('warning','Attention inbox','<span class="small muted">'+items.length+' items</span>')+(items.length?'<div class="ov-task-list">'+items.slice(0,8).map(row).join('')+'</div>'+(items.length>8?'<details><summary>Show '+(items.length-8)+' more</summary>'+items.slice(8).map(row).join('')+'</details>':''):ovEmpty('Nothing needs attention','No overdue, blocked, failed or pending review records at the last refresh.'))+'</section>';
+}
 function Overview(){
   const data=S.mission_control||{}, missions=data.missions||[], mtasks=data.tasks||[], attempts=data.attempts||[];
-  const verified=mtasks.filter(t=>t.status==='verified').length, total=mtasks.length, pct=total?Math.floor(verified*100/total):0;
+  const verified=mtasks.filter(t=>t.proof_current===true).length, total=mtasks.length, pct=total?Math.floor(verified*100/total):0;
   const claimMap=new Map(mtasks.filter(t=>t.status==='running').map(t=>[t.id,t]));
   const validClaims=attempts.filter(a=>a.status==='running'&&!a.lease_expired&&claimMap.get(a.task_id)?.current_attempt_id===a.id).length;
   const pendingProof=mtasks.filter(t=>t.status==='review').length, recovery=mtasks.filter(retryable).length;
@@ -45,7 +76,7 @@ function Overview(){
   const week=ovDate(S.today,-6), done=S.tasks.filter(t=>t.status==='done'&&day(t.done_at)>=week&&day(t.done_at)<=S.today);
   const finished=done.filter(t=>!t.parent_id).length, finishedSubs=done.length-finished;
   const days=Array.from({length:30},(_,i)=>ovDate(S.today,i-29));
-  const sessions=S.sessions.filter(s=>s.provider==='codex'), perDay=days.map(d=>sessions.filter(s=>day(s.started_at)===d).length);
+  const sessions=S.sessions.filter(s=>s.provider==='codex'&&!s.imported), perDay=days.map(d=>sessions.filter(s=>day(s.started_at)===d).length);
   const mx=Math.max(1,...perDay), starts=perDay.reduce((a,b)=>a+b,0), openRecords=sessions.filter(s=>!s.ended_at).length;
   const notes=S.entries.filter(e=>e.kind==='result').sort((a,b)=>String(b.ts||'').localeCompare(String(a.ts||''))||b.id-a.id).slice(0,4);
   const focusStats=[['Open tasks',openTasks.length,'list-checks',''],['Priority 0–1',priorityTasks.length,'target',''],['Blocked / review',needs.length,'warning','attention'],['Overdue',overdue.length,'clock','attention']];
@@ -68,12 +99,13 @@ function Overview(){
     +(notes.length?notes.map(e=>{const p=proj(e.project_id);return '<article class="ov-note"><div class="ov-note-meta">'+esc(p?p.name:e.actor||'Journal')+'<span>'+esc(ago(e.ts))+'</span></div><p>'+esc(e.text.length>220?e.text.slice(0,220)+'…':e.text)+'</p></article>'}).join(''):'<div class="ov-empty"><strong>No result notes</strong><span>Notes recorded in your journal will appear here.</span></div>')
     +'<p class="ov-section-note">Journal entries are recorded notes, not independent proof.</p></section>';
   return '<section class="overview"><div class="top"><div><h1>Overview</h1><p class="page-description">'+esc(new Date(S.today+'T12:00:00Z').toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric',timeZone:'UTC'}))+'</p></div></div>'
-    +hero+missionList+'<div class="ov-grid">'+queue+portfolio+history+journal+'</div></section>';
+    +attentionInbox(data)+(!S.projects.length?'<div class="wb-onboard"><button type="button" class="btn primary" data-workbench-import>Choose a Git project</button></div>':'')+hero+missionList+'<div class="ov-grid">'+queue+portfolio+history+journal+'</div></section>';
 }
 document.addEventListener('click',e=>{
+  if(e.target.closest('[data-workbench-import]')){if(typeof openProjectImport==='function')openProjectImport();else navigate('Projects');return}
   const task=e.target.closest('[data-overview-task]');if(task){openTask(Number(task.dataset.overviewTask));return}
   const project=e.target.closest('[data-overview-project]');if(project){openProject(Number(project.dataset.overviewProject));return}
-  const mission=e.target.closest('[data-overview-mission]');if(mission){missionChoice=Number(mission.dataset.overviewMission);missionTaskChoice=0;showEvents=false;document.querySelector('[data-view="Missions"]')?.click()}
+  const mission=e.target.closest('[data-overview-mission]');if(mission){missionChoice=Number(mission.dataset.overviewMission);missionTaskChoice=Number(mission.dataset.attentionTask)||0;showEvents=false;document.querySelector('[data-view="Missions"]')?.click()}
 });
 function taskRow(t){const p=proj(t.project_id);
   return '<div class="row" data-task="'+t.id+'">'+pill('s-'+t.status,TST[t.status])+'<span class="t">'+esc(t.title)+'</span>'

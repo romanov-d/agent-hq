@@ -44,6 +44,17 @@ def today():
 
 
 def connect(path=None):
+    from agenthq import workbench
+    conn = _connect_base(path)
+    try:
+        workbench.migrate(conn)
+        return conn
+    except BaseException:
+        conn.close()
+        raise
+
+
+def _connect_base(path=None):
     path = path or db_path()
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     conn = sqlite3.connect(path, timeout=5)
@@ -397,7 +408,7 @@ def add_task(conn, title, project_id=None, parent_id=None, priority=2, due=None,
 
 
 TASK_FIELDS = ("title", "body", "status", "priority", "assignee", "due", "blocked_by",
-               "project_id", "parent_id", "position")
+               "project_id", "parent_id", "position", "tags")
 
 
 def claim_task(conn, tid, assignee):
@@ -439,10 +450,13 @@ def set_task(conn, tid, **fields):
             raise ValueError("due must be YYYY-MM-DD")
         if k in ("priority", "project_id", "parent_id") and v not in (None, ""):
             v = int(v)
+        if k == "tags":
+            from agenthq.workbench import normalize_tags
+            v = normalize_tags(v)
         if k == "parent_id" and v == tid:
             raise ValueError("a task cannot be its own parent")
         conn.execute(f"UPDATE tasks SET {k} = ? WHERE id = ?", (v if v != "" or k in (
-            "body", "assignee", "blocked_by") else None, tid))
+            "body", "assignee", "blocked_by", "tags") else None, tid))
     conn.commit()
     return get_task(conn, tid)
 

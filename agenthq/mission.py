@@ -19,12 +19,23 @@ _RETRY = ("interrupted", "failed", "blocked")
 _SHA = re.compile(r"(?:[a-f0-9]{40}|[a-f0-9]{64})\Z")
 _ATTEMPT_FIELDS = ("a.id,a.task_id,t.mission_id,a.owner,a.status,a.lease_expires_at,"
                    "a.created_at,a.ended_at,a.checkpoint_sha,a.worktree,a.summary,a.session_id")
+# Latest attempt wins. A historic verdict or a worker-reported status cannot
+# verify a new checkpoint. The same predicate gates counts and dependencies.
+def _proof_current(alias):
+    # alias is always an internal SQL alias, never request input.
+    return f"""({alias}.status='verified' AND EXISTS (
+ SELECT 1 FROM mission_attempts pa JOIN mission_evidence pe ON pe.attempt_id=pa.id
+ WHERE pa.id=(SELECT max(last.id) FROM mission_attempts last WHERE last.task_id={alias}.id)
+ AND pa.status='verified' AND pa.checkpoint_sha!='' AND pa.checkpoint_sha=pe.sha AND pe.passed=1))"""
+
+
 _TASK_FIELDS = """t.id,t.mission_id,m.project_id,t.title,t.body,t.priority,t.status,t.created_at,
  t.checks_json,t.max_attempts,
  (SELECT max(a.id) FROM mission_attempts a WHERE a.task_id=t.id) AS current_attempt_id,
  (SELECT count(*) FROM mission_attempts a WHERE a.task_id=t.id) AS attempt_count,
  (SELECT a.lease_expires_at FROM mission_attempts a WHERE a.task_id=t.id
   AND a.status='running' LIMIT 1) AS active_lease_expires_at"""
+_TASK_FIELDS += ", " + _proof_current("t") + " AS proof_current"
 _TASK_QUERY = "SELECT " + _TASK_FIELDS + " FROM mission_tasks t JOIN missions m ON m.id=t.mission_id"
 
 
@@ -93,13 +104,13 @@ def _event(conn, mid, tid, aid, kind, **metadata):
 
 
 def _mission_rows(conn, where="", args=()):
-    sql = """SELECT m.id,m.project_id,m.title,m.created_at,m.base_sha,
+    sql = f"""SELECT m.id,m.project_id,m.title,m.created_at,m.base_sha,
  count(t.id) AS task_count,
- count(CASE WHEN t.status='verified' THEN 1 END) AS verified_count,
+ count(CASE WHEN {_proof_current('t')} THEN 1 END) AS verified_count,
  CASE WHEN count(t.id)=0 THEN 'queued'
-      WHEN count(t.id)=count(CASE WHEN t.status='verified' THEN 1 END) THEN 'verified'
+      WHEN count(t.id)=count(CASE WHEN {_proof_current('t')} THEN 1 END) THEN 'verified'
       WHEN count(CASE WHEN t.status='running' THEN 1 END)>0 THEN 'running'
-      WHEN count(CASE WHEN t.status='review' THEN 1 END)>0 THEN 'review'
+      WHEN count(CASE WHEN t.status='review' OR (t.status='verified' AND NOT {_proof_current('t')}) THEN 1 END)>0 THEN 'review'
       WHEN count(CASE WHEN t.status='failed' THEN 1 END)>0 THEN 'failed'
       WHEN count(CASE WHEN t.status='interrupted' THEN 1 END)>0 THEN 'interrupted'
       WHEN count(CASE WHEN t.status='blocked' THEN 1 END)>0 THEN 'blocked'
@@ -152,6 +163,7 @@ def _is_expired(status, deadline, at):
 
 def _task(row, deps, at=None):
     result = dict(row)
+    result["proof_current"] = bool(result["proof_current"])
     result["checks"] = json.loads(result.pop("checks_json"))
     result["depends_on"] = deps
     result["lease_expired"] = _is_expired(result["status"], result.pop("active_lease_expires_at"),
@@ -215,8 +227,8 @@ def claim_next(conn, mission_id, owner, lease_seconds=60):
           WHERE t.mission_id=? AND t.status='queued'
             AND (SELECT count(*) FROM mission_attempts a WHERE a.task_id=t.id) < t.max_attempts
             AND NOT EXISTS (SELECT 1 FROM mission_dependencies d JOIN mission_tasks dep ON dep.id=d.requires_id
-                            WHERE d.task_id=t.id AND dep.status!='verified')
-          ORDER BY t.priority,t.id LIMIT 1""", (mission_id,)).fetchone()
+                            WHERE d.task_id=t.id AND NOT {proof})
+          ORDER BY t.priority,t.id LIMIT 1""".format(proof=_proof_current("dep")), (mission_id,)).fetchone()
         if not ready:
             return None
         tid = ready[0]

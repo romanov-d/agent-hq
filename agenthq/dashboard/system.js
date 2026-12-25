@@ -37,20 +37,7 @@ const sysDuration = row => {
 };
 
 /* A session is a stored record, not a live process measurement. */
-function Agents() {
-  const all = sysArr(S.sessions), codex = all.filter(s=>s.provider==='codex'), history = all.filter(s=>s.provider!=='codex');
-  const openCount=codex.filter(s=>!s.ended_at).length;
-  if (!history.length && agentFilter==='imported') agentFilter='codex';
-  const selected=agentFilter==='imported'?history:codex;
-  if (sysAgentProject && !selected.some(r=>String(r.project_id)===sysAgentProject))sysAgentProject='';
-  const records = selected.filter(s=>!sysAgentProject||String(s.project_id)===sysAgentProject);
-  return `<section class="sys-page sys-agents">${sysHead('Workspace / Activity','Agents','Session history recorded by Agent HQ. A session without an end event is not evidence that a worker is running.',sysNav('Inspect missions','Missions'))}
-    <div class="sys-metrics">${sysMetric('Codex records',codex.length,'Stored session history')}${sysMetric('Open records',openCount,'No end event','accent')}${sysMetric('Closed records',codex.length-openCount,'End event recorded')}${sysMetric('Imported records',history.length,'Historical, not live')}</div>
-    <div class="sys-sheet"><div class="sys-sheet-head"><div><h2>Session ledger</h2><p>Latest local records, up to 200 from the dashboard state. No model access, liveness or billing inferred.</p></div>${sysFilterProject('sys-agent-project',selected,sysAgentProject)}</div>
-      <div class="sys-tabs">${sysTab('agent-filter','codex',`Codex · ${codex.length}`,agentFilter==='codex')}${history.length?sysTab('agent-filter','imported',`Imported · ${history.length}`,agentFilter==='imported'):''}</div>
-      ${records.length ? `<div class="sys-table-wrap"><table class="sys-table sys-sessions"><thead><tr><th>Project</th><th>Source</th><th>Started</th><th>Record</th><th class="sys-right">Duration</th></tr></thead><tbody>${records.map(s=>`<tr><td><div class="sys-line-title">${sysI('folder',18)}<strong>${esc(sysProject(s.project_id))}</strong></div></td><td>${sysTag(s.provider==='codex'?'accent':'neutral',s.provider==='codex'?'Codex':'Imported')}</td><td class="sys-sub">${esc(ago(s.started_at)||'Unknown')}</td><td>${sysTag(s.ended_at?'neutral':'accent',s.ended_at?'Closed':'Open record')}</td><td class="sys-right sys-mono">${esc(sysDuration(s))}</td></tr>`).join('')}</tbody></table></div>` : sysEmpty('No session records yet','Connect Codex and enable its reviewed hooks, then start a local session.','robot')}
-    </div><div class="sys-footnote">${sysI('warning',16)} Workers and lease state are shown separately in Missions. Open history rows cannot establish whether a process is active.</div></section>`;
-}
+function Agents() { return sessionWorkbench(); }
 
 /* ---------- journal ---------- */
 function Journal(){

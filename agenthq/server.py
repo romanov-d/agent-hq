@@ -18,7 +18,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
-from agenthq import core, dashboard_catalog  # noqa: E402
+from agenthq import core, dashboard_catalog, workbench  # noqa: E402
 
 # Only these shipped assets may be requested; no URL-to-filesystem mapping.
 DASHBOARD_ASSETS = {
@@ -32,6 +32,7 @@ DASHBOARD_ASSETS = {
     "/assets/overview.js": ("overview.js", "text/javascript; charset=utf-8"),
     "/assets/project-picker.js": ("project-picker.js", "text/javascript; charset=utf-8"),
     "/assets/workspace.js": ("workspace.js", "text/javascript; charset=utf-8"),
+    "/assets/ledger.js": ("ledger.js", "text/javascript; charset=utf-8"),
     "/assets/system.js": ("system.js", "text/javascript; charset=utf-8"),
     "/assets/start.js": ("start.js", "text/javascript; charset=utf-8"),
     "/assets/brand.svg": ("brand.svg", "image/svg+xml; charset=utf-8"),
@@ -50,7 +51,7 @@ def dashboard_missions(conn):
     tasks = []
     for row in snapshot["tasks"]:
         task = pick(row, "id", "mission_id", "title", "status", "priority",
-                    "current_attempt_id", "attempt_count", "max_attempts", "depends_on", "lease_expired")
+                    "current_attempt_id", "attempt_count", "max_attempts", "depends_on", "lease_expired", "proof_current")
         task["check_count"] = len(row.get("checks") or [])
         tasks.append(task)
     attempts = []
@@ -99,6 +100,10 @@ def do_action(a):
 
 def _apply_action(conn, a):
     act = a.get("action")
+    if act == "board_edit":
+        return workbench.edit_task(conn, a)
+    if act in ("session_list", "session_import", "session_export", "session_edit"):
+        return workbench.session_action(conn, a)
     if act == "mission_requeue":
         if (set(a) != {"action", "task_id"} or type(a["task_id"]) is not int
                 or not 0 < a["task_id"] < 2**63):
@@ -219,6 +224,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(413, {"error": "too large"})
             payload = json.loads(self.rfile.read(n) or b"{}")
             self._send(200, dict({"ok": True}, **do_action(payload)))
+        except workbench.Conflict as e:
+            self._send(409, {"error": str(e)})
         except (ValueError, KeyError) as e:
             self._send(400, {"error": str(e)})
 

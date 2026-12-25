@@ -46,17 +46,17 @@ function connection(state,text){const badge=$('#server-state');if(!badge)return;
 async function load(){
   const sequence=++loadSequence;loading=true;
   try{const r=await fetch('/api/state');if(!r.ok)throw Error('state unavailable');const state=await r.json();if(sequence!==loadSequence)return;S=state;
-    if(!view)view=(S.mission_control?.missions||[]).length?'Missions':'Overview';
+    if(!view)view='Overview';
     if(deep&&!deepDone){deepDone=true;const[t,i]=deep.split(':');if(['task','deal','project'].includes(t)&&+i){open={type:t,id:+i};$('#drawer').style.transition='none'}}
     connection('online','Local server reachable');
-  }catch(e){if(sequence!==loadSequence)return;connection('offline','Local state unavailable');if(!S)$('#app').innerHTML='<div class="shell-error"><h1>Workspace unavailable</h1><p>Cannot load state from the Agent HQ server. Is <code>agent-hq ui</code> running?</p><button class="btn primary" type="button" id="retry-state">Try again</button></div>';return}
+  }catch(e){if(sequence!==loadSequence)return;connection('offline','Local state unavailable');if(S&&view==='Overview')render();if(!S)$('#app').innerHTML='<div class="shell-error"><h1>Workspace unavailable</h1><p>Cannot load state from the Agent HQ server. Is <code>agent-hq ui</code> running?</p><button class="btn primary" type="button" id="retry-state">Try again</button></div>';return}
   finally{if(sequence===loadSequence)loading=false}
   render();
 }
 async function act(payload,msg){
   try{const r=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json','X-AgentHQ':'1'},body:JSON.stringify(payload)});
   const j=await r.json();
-  if(!r.ok||j.error){toast(j.error||'Error');return null}
+  if(!r.ok||j.error){toast(j.error||'Error');if(r.status===409)await load();return null}
   if(msg)toast(msg);
   await load();return j;
   }catch(e){toast('Cannot reach local server');return null}
@@ -104,7 +104,7 @@ function render(){
     Access:typeof Access==='function'?Access:null};
   try{
     const page=pages[view];$('#app').innerHTML=page?page():'<div class="top"><h1>'+esc(view)+'</h1></div><p class="muted">This view is unavailable.</p>';
-    if(view==='Tasks'&&taskMode==='Board')wireBoard('.tc','.col','status',(id,v)=>act({action:'task_set',id,status:v}));
+    if(view==='Tasks'&&taskMode==='Board')wireBoard('.tc','.col','status',(id,v)=>act({action:'board_edit',id,revision:S.tasks.find(t=>t.id===id)?.revision,status:v}));
     if(view==='Clients')wireBoard('.deal','.col','stage',(id,v)=>act({action:'deal_set',id,stage:v}));
     if(open)renderDrawer();
   }catch(e){console.error('Agent HQ view failed',e);$('#app').innerHTML='<div class="shell-error"><h1>'+esc(view)+' unavailable</h1><p>The local server responded, but this view could not render.</p><button class="btn primary" type="button" id="retry-state">Try again</button></div>'}

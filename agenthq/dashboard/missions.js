@@ -1,9 +1,9 @@
 /* ---------- mission control / local execution ledger ---------- */
 let missionChoice=0, missionTaskChoice=0, showEvents=false, requeuePending=false;
 const MSTATUS={queued:'Queued',running:'Running',review:'In review',verified:'Verified',
-  interrupted:'Interrupted',failed:'Failed',blocked:'Blocked',expired:'Lease expired'};
+  unproven:'Proof not current',interrupted:'Interrupted',failed:'Failed',blocked:'Blocked',expired:'Lease expired'};
 const byIdDesc=(a,b)=>b.id-a.id;
-const effectiveStatus=t=>t.status==='running'&&t.lease_expired===true?'expired':t.status;
+const effectiveStatus=t=>t.status==='verified'&&t.proof_current===false?'unproven':t.status==='running'&&t.lease_expired===true?'expired':t.status;
 const retryable=t=>['interrupted','failed','blocked','expired'].includes(effectiveStatus(t));
 const inBudget=t=>Number.isInteger(t.max_attempts)&&Number.isInteger(t.attempt_count)&&t.attempt_count<t.max_attempts;
 const mtStatus=st=>{
@@ -35,7 +35,7 @@ function taskInspector(t, attempts, proofs){
     const sha=shortSha(e.sha), checks=e.results||[];
     const passed=e.passed===true;
     return '<div class="proof '+(passed?'proof-pass':'proof-fail')+'"><div class="rowhead"><b>'+icon(passed?'check':'warning',16)+(passed?'Checks passed':'Checks failed')+'</b><code title="'+esc(sha?e.sha:'')+'">'+esc(sha||'No SHA')+'</code></div>'
-      +'<div class="small muted">Attempt #'+mid(e.attempt_id)+' · '+esc(stamp(e.created_at))+'</div>'
+      +'<div class="small muted">'+(e.attempt_id!==t.current_attempt_id||e.sha!==current?.checkpoint_sha?'Historical checkpoint · ':'')+'Attempt #'+mid(e.attempt_id)+' · '+esc(stamp(e.created_at))+'</div>'
       +checks.map((r,i)=>'<div class="record result-check"><span>'+esc(r.label||'Check')+' '+(i+1)+'</span><span class="num">'+(r.timed_out?'Timed out':r.output_truncated?'Output limit reached':Number.isInteger(r.exit_code)?'Exit '+r.exit_code:'No exit code')+(Number.isFinite(r.duration_ms)?' · '+r.duration_ms+' ms':'')+'</span></div>').join('')+'</div>';
   }).join('');
   const remaining=Math.max(0,(t.max_attempts||0)-(t.attempt_count||0));
@@ -86,10 +86,10 @@ function Missions(){
   const attempts=data.attempts.filter(a=>a.mission_id===m.id);
   const proofs=data.evidence.filter(p=>p.mission_id===m.id);
   const count=fn=>tasks.filter(fn).length;
-  const verified=count(t=>t.status==='verified'), total=tasks.length, pct=total?Math.floor(verified*100/total):0;
+  const verified=count(t=>t.proof_current===true), total=tasks.length, pct=total?Math.floor(verified*100/total):0;
   const project=proj(m.project_id);
   const overall=total&&verified===total?'verified':
-    ['running','review','failed','expired','interrupted','blocked','queued'].find(st=>tasks.some(t=>effectiveStatus(t)===st))||'queued';
+    ['running','review','unproven','failed','expired','interrupted','blocked','queued'].find(st=>tasks.some(t=>effectiveStatus(t)===st))||'queued';
   const quads=[['Queued',count(t=>t.status==='queued'),'list-checks','neutral'],['Running',count(t=>effectiveStatus(t)==='running'),'robot','running'],['Awaiting proof',count(t=>t.status==='review'),'shield-check','review'],['Needs attention',count(retryable),'warning','attention']];
   const cards='<div class="quads">'+quads.map(([label,n,glyph,tone])=>'<div class="metric '+tone+'"><span class="metric-icon">'+icon(glyph,19)+'</span><span class="metric-body"><b>'+n+'</b><span>'+label+'</span></span></div>').join('')+'</div>';
   const hero='<div class="mhero"><div class="hero-content"><div class="hero-title"><div class="eyebrow">Mission '+String(mid(m.id)).padStart(3,'0')+'</div><h2>'+esc(m.title)+'</h2><div class="line small">'+mtStatus(overall)+(project?'<span class="hero-project">'+icon('folder',15)+esc(project.name)+'</span>':'')+'</div></div>'

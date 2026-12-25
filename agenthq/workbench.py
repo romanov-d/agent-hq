@@ -1,0 +1,188 @@
+"""Portable session metadata and revision-fenced task edits. No transcripts or network."""
+import re
+from datetime import datetime
+
+FORMAT = "agent-hq/session-ledger@1"
+MARKER = "workbench/1"
+LIMIT = 100
+_ID = re.compile(r"[a-z0-9][a-z0-9_.-]{0,62}\Z")
+_KEY = re.compile(r"[0-9a-f]{32}\Z")
+_COLUMNS = "provider,record_key,started_at,ended_at,workstream,archived"
+
+
+class Conflict(ValueError):
+    pass
+
+
+def migrate(conn):
+    def ready():
+        return conn.execute("SELECT 1 FROM meta WHERE key=?", (MARKER,)).fetchone()
+    if ready():
+        return
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        if not ready():
+            for sql in (
+                "ALTER TABLE tasks ADD COLUMN revision INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE tasks ADD COLUMN tags TEXT NOT NULL DEFAULT ''",
+                """CREATE TRIGGER workbench_task_change AFTER UPDATE ON tasks
+                   WHEN NEW.revision=OLD.revision BEGIN
+                   UPDATE tasks SET revision=OLD.revision+1 WHERE id=NEW.id; END""",
+                "ALTER TABLE sessions ADD COLUMN record_key TEXT",
+                "ALTER TABLE sessions ADD COLUMN workstream TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE sessions ADD COLUMN archived INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE sessions ADD COLUMN imported INTEGER NOT NULL DEFAULT 0",
+                "UPDATE sessions SET record_key=lower(hex(randomblob(16)))",
+                "CREATE UNIQUE INDEX workbench_session_key ON sessions(provider,record_key)",
+                """CREATE TRIGGER workbench_session_key_insert AFTER INSERT ON sessions
+                   WHEN NEW.record_key IS NULL BEGIN UPDATE sessions SET record_key=lower(hex(randomblob(16)))
+                   WHERE id=NEW.id; END""",
+            ):
+                conn.execute(sql)
+            conn.execute("INSERT INTO meta(key,value) VALUES(?, '1')", (MARKER,))
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+
+
+def label(value, limit):
+    if not isinstance(value, str) or len(value) > limit or any(ord(s)<32 or ord(s)==127 for s in value):
+        raise ValueError("Invalid metadata label")
+    return value.strip()
+
+
+def normalize_tags(value):
+    tags = [s.strip() for s in label(value, 200).split(",") if s.strip()]
+    if len(tags) > 8 or any(len(s) > 24 for s in tags):
+        raise ValueError("Use up to eight tags, 24 characters each")
+    return ", ".join(dict.fromkeys(tags))
+
+
+def edit_task(conn, payload):
+    from agenthq import core
+    tid, expected = payload.get("id"), payload.get("revision")
+    fields = {k:v for k,v in payload.items() if k not in ("action","id","revision")}
+    if type(tid) is not int or type(expected) is not int or not fields or set(fields)-set(core.TASK_FIELDS):
+        raise ValueError("Expected task ID, revision and editable fields")
+    if not set(fields) <= {"title","body","status","priority","assignee","due","blocked_by","project_id","tags"}:
+        raise ValueError("Field is not editable on the board")
+    for key in ("title", "body", "assignee", "blocked_by", "tags", "status"):
+        if key in fields and not isinstance(fields[key], str):
+            raise ValueError("Expected text for " + key)
+    if "title" in fields and not fields["title"].strip():
+        raise ValueError("Task title is empty")
+    if "priority" in fields and str(fields["priority"]) not in ("0", "1", "2", "3"):
+        raise ValueError("Priority must be between 0 and 3")
+    if fields.get("due"):
+        try:
+            datetime.strptime(fields["due"], "%Y-%m-%d")
+        except (ValueError,TypeError):
+            raise ValueError("Invalid due date") from None
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        if core.get_task(conn,tid)["revision"] != expected:
+            raise Conflict("Task changed since you opened it. Refresh and retry.")
+        return {"task":core.set_task(conn,tid,**fields)}
+    except BaseException:
+        conn.rollback()
+        raise
+
+
+def list_sessions(conn, payload):
+    """Filter before pagination, including sessions older than dashboard's latest 200."""
+    q=label(payload.get("query",""),100).lower()
+    archived=payload.get("archived",False)
+    page=payload.get("page",0)
+    if type(archived) is not bool or type(page) is not int or not 0<=page<=1_000_000:
+        raise ValueError("Invalid ledger filter")
+    sql=""" FROM sessions s LEFT JOIN projects p ON p.id=s.project_id
+        WHERE s.archived=? AND (?='' OR instr(lower(s.provider||' '||coalesce(p.name,'')||' '||
+        s.workstream||' '||coalesce(s.started_at,'')||' '||s.record_key),?)>0)"""
+    args=(int(archived),q,q)
+    project=label(payload.get("project",""),24)
+    provider=label(payload.get("provider",""),64)
+    if project:
+        if not project.isdecimal() or int(project)>=2**63:
+            raise ValueError("Invalid project filter")
+        sql+=" AND s.project_id=?"
+        args+= (int(project),)
+    if provider:
+        sql+=" AND s.provider=?"
+        args+= (provider,)
+    total=conn.execute("SELECT count(*)"+sql,args).fetchone()[0]
+    page=min(page,max(0,(total-1)//LIMIT))
+    rows=conn.execute("SELECT s.id,s.provider,s.record_key,p.name AS project,s.started_at,s.ended_at,"
+          "s.workstream,s.archived,s.imported"+sql+
+          " ORDER BY s.workstream COLLATE NOCASE,s.started_at DESC,s.id DESC LIMIT ? OFFSET ?", (*args,LIMIT,page*LIMIT))
+    providers = [r[0] for r in conn.execute("SELECT DISTINCT provider FROM sessions ORDER BY provider")]
+    return {"sessions":[dict(r) for r in rows],"total":total,"page":page,"limit":LIMIT,"providers":providers}
+
+
+def _stamp(value):
+    if value is None:
+        return None
+    if not isinstance(value,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}',value):
+        raise ValueError("Invalid session timestamp")
+    datetime.fromisoformat(value)
+    return value
+
+
+def _portable(row):
+    d=dict(row)
+    if set(d)!=set(_COLUMNS.split(',')):
+        raise ValueError("Unknown or missing session fields")
+    if not isinstance(d["provider"],str) or not _ID.fullmatch(d["provider"]) or not isinstance(d["record_key"],str) or not _KEY.fullmatch(d["record_key"]):
+        raise ValueError("Invalid provider or portable record ID")
+    d["workstream"]=label(d["workstream"],64)
+    if type(d["archived"]) not in (int,bool) or d["archived"] not in (0,1):
+        raise ValueError("Invalid archive flag")
+    d["archived"]=int(d["archived"])
+    for k in ("started_at","ended_at"):
+        d[k]=_stamp(d[k])
+    if d["started_at"] and d["ended_at"] and datetime.fromisoformat(d["ended_at"]) < datetime.fromisoformat(d["started_at"]):
+        raise ValueError("Session ends before it starts")
+    return d
+
+
+def session_action(conn, a):
+    act=a["action"]
+    if act=="session_list":
+        return list_sessions(conn,a)
+    if act=="session_export":
+        ids=a.get("ids")
+        if not isinstance(ids,list) or not (1<=len(ids)<=LIMIT) or not all(type(i) is int and i>0 for i in ids):
+            raise ValueError("Select up to 100 visible records")
+        rows=conn.execute("SELECT "+_COLUMNS+" FROM sessions WHERE id IN ("+",".join("?"*len(ids))+") ORDER BY id",ids)
+        return {"bundle":{"format":FORMAT,"sessions":[_portable(r) for r in rows]}}
+    if act=="session_import":
+        bundle=a.get("bundle")
+        if not isinstance(bundle,dict) or set(bundle)!={"format","sessions"} or bundle["format"]!=FORMAT:
+            raise ValueError("Not an Agent HQ session ledger")
+        records=bundle["sessions"]
+        if not isinstance(records,list) or not 1<=len(records)<=LIMIT or not all(isinstance(r,dict) for r in records):
+            raise ValueError("Expected 1–100 metadata rows")
+        rows=[_portable(r) for r in records]
+        with conn:
+            added=0
+            for r in rows:
+                # An imported historical row never has a hook session_id, cwd or active worker.
+                cur=conn.execute("INSERT INTO sessions ("+_COLUMNS+",imported) VALUES(?,?,?,?,?,?,1) "
+                    "ON CONFLICT(provider,record_key) DO NOTHING",tuple(r[k] for k in _COLUMNS.split(",")))
+                added+=cur.rowcount
+        return {"added":added,"skipped":len(rows)-added}
+    if act=="session_edit":
+        tid=a.get("id")
+        if type(tid) is not int or tid<1:
+            raise ValueError("Expected a session record")
+        if set(a)=={"action","id","workstream"}:
+            field="workstream"; value=label(a[field],64)
+        elif set(a)=={"action","id","archived"} and type(a["archived"]) is bool:
+            field="archived"; value=int(a[field])
+        else:
+            raise ValueError("Expected one editable session field")
+        with conn:
+            if conn.execute("UPDATE sessions SET "+field+"=? WHERE id=?",(value,tid)).rowcount!=1:
+                raise ValueError("Session no longer available")
+        return {}
+    raise ValueError("Unknown session action")
