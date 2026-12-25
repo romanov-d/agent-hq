@@ -49,6 +49,17 @@ AGENTHQ_DB="$DEMO_ROOT/demo.db" bin/agent-hq ui
 
 Open [http://127.0.0.1:7788](http://127.0.0.1:7788). For the interruption/recovery demo's measured attempt history instead of the fictional dashboard data, use the [mission demo instructions](#inspect-the-recovery-demo).
 
+For a blank store or a one-task offline example, after downloading the checkout:
+
+```bash
+ROOT="$(mktemp -d)"
+bin/agent-hq sandbox init --db "$ROOT/hq.db" --example
+AGENTHQ_DB="$ROOT/hq.db" bin/agent-hq doctor
+AGENTHQ_DB="$ROOT/hq.db" bin/agent-hq ui
+```
+
+Open **Projects → Import repository** and paste one absolute Git root. Nothing in your home directory is scanned. Search with `/`, move between focused project cards with the arrow keys and press Enter to inspect a project. Its details include **Add favorite**, **Project link**, and **Open board** for project-specific tasks. [Private sandbox backup, restore, export and reset](docs/sandbox.md).
+
 ## What the system consists of
 
 ```text

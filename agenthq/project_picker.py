@@ -1,0 +1,79 @@
+"""Explicit, metadata-only local project import. Never reads repository source or remotes."""
+import hashlib
+import os
+import shutil
+import subprocess
+
+from agenthq import core
+
+
+def ui_scope():
+    path = os.path.realpath(core.db_path())
+    st = os.stat(path)
+    return hashlib.sha256(("%s:%s:%s" % (path, st.st_dev, st.st_ino)).encode()).hexdigest()[:24]
+
+
+def _git(path, *args):
+    exe=shutil.which("git")
+    if not exe:
+        raise ValueError("Git is not installed. Install Git to inspect this repository.")
+    try:
+        return subprocess.run([exe, "-C", path, *args], stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5,
+                              env={"PATH": os.defpath, "GIT_CONFIG_NOSYSTEM": "1",
+                                   "GIT_CONFIG_GLOBAL": os.devnull, "GIT_TERMINAL_PROMPT": "0"})
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ValueError("Git could not inspect the selected folder.") from exc
+
+
+def selected_context(conn, pid):
+    if type(pid) is not int or not 0 < pid < 2**63:
+        raise ValueError("Expected one positive project ID.")
+    row = conn.execute("SELECT id,path FROM projects WHERE id=?", (pid,)).fetchone()
+    if not row:
+        raise ValueError("Project not found.")
+    path=row["path"]
+    result={"id":pid,"branch":None}
+    if not path or not os.path.isabs(path) or not os.path.exists(os.path.join(path,".git")):
+        return result
+    try:
+        # Metadata only, never detects other repositories or runs user code.
+        check = _git(path, "rev-parse", "--show-toplevel")
+        if check.returncode or os.path.realpath(os.fsdecode(check.stdout.rstrip(b"\n"))) != os.path.realpath(path):
+            return result
+        r = _git(path, "symbolic-ref", "--short", "--quiet", "HEAD")
+        if r.returncode==0:
+            branch=r.stdout.decode("utf-8","replace").strip()
+            result["branch"]=branch[:180] if branch and not any(ord(ch)<32 for ch in branch) else None
+        elif r.returncode==1:
+            result["branch"]="detached HEAD"
+    except ValueError:
+        pass
+    return result
+
+
+def import_root(conn, value):
+    if (not isinstance(value, str) or not os.path.isabs(value) or len(value) > 4096
+            or any(ord(char) < 32 for char in value)):
+        raise ValueError("Paste the absolute path to one local Git repository root.")
+    path = os.path.realpath(value)
+    if path == os.path.sep or not os.path.isdir(path) or not os.path.exists(os.path.join(path, ".git")):
+        raise ValueError("Choose the repository root itself (the folder containing .git).")
+    p = _git(path, "rev-parse", "--show-toplevel")
+    if p.returncode or os.path.realpath(os.fsdecode(p.stdout.rstrip(b"\n"))) != path:
+        raise ValueError("The selected folder is not an accessible Git worktree root.")
+    # Keep path lookup, collision suffix and insertion in one transaction on double submit.
+    conn.execute("BEGIN IMMEDIATE")
+    with conn:
+        row = conn.execute("SELECT id FROM projects WHERE path=?", (path,)).fetchone()
+        if row:
+            return {"id": row[0], "existing": True}
+        name = os.path.basename(path)
+        base = slug = core.slugify(name)
+        i = 1
+        while conn.execute("SELECT 1 FROM projects WHERE slug=?", (slug,)).fetchone():
+            i += 1
+            slug = "%s-%d" % (base, i)
+        cur = conn.execute("INSERT INTO projects(slug,name,path,created_at,updated_at) VALUES(?,?,?,?,?)",
+                           (slug, name, path, core.now(), core.now()))
+        return {"id": cur.lastrowid, "existing": False}

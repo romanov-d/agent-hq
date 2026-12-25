@@ -29,10 +29,12 @@ function wsStatus(st,label){return `<span class="ws-state ws-state-${esc(st)}"><
 
 /* ---------- projects ---------- */
 function Projects(){
+  const pref=pickerPrefs();
   const all=S.projects.filter(p=>showArchived||p.status!=='archive');
   const count=k=>all.filter(p=>k==='all'||p.section===k).length;
   const q=workspaceProjectQuery.trim().toLowerCase();
-  const visible=all.filter(p=>(psec==='all'||p.section===psec)&&(!q||[p.name,p.summary,p.client,p.path].some(v=>String(v||'').toLowerCase().includes(q))));
+  const visible=all.filter(p=>(pref.mode==="all"||(pref.mode==="favorites"?pref.favorites:pref.recent).includes(p.slug))&&(psec==='all'||p.section===psec)&&(!q||[p.name,p.summary,p.client,p.path].some(v=>String(v||'').toLowerCase().includes(q))));
+  if(pref.mode==='recent')visible.sort((a,b)=>pref.recent.indexOf(a.slug)-pref.recent.indexOf(b.slug));
   const groups=[['active','Active'],['paused','Paused'],['done','Completed'],['archive','Archived']];
   const card=p=>{
     const ts=S.tasks.filter(t=>t.project_id===p.id&&t.status!=='drop'),done=ts.filter(t=>t.status==='done').length;
@@ -47,12 +49,13 @@ function Projects(){
   const active=S.projects.filter(p=>p.status==='active').length,paused=S.projects.filter(p=>p.status==='paused').length,done=S.projects.filter(p=>p.status==='done').length;
   const openCount=S.tasks.filter(t=>isOpen(t)&&all.some(p=>p.id===t.project_id)).length;
   return `<section class="workspace ws-projects">
-    <div class="top"><div><h1>Projects</h1><p class="muted">Explore your repositories and track delivery.</p></div><label class="ws-toggle"><input type="checkbox" ${showArchived?'checked':''} onchange="showArchived=this.checked;render()"><span>Show archived</span></label></div>
+    <div class="top"><div><h1>Projects</h1><p class="muted">Explore your repositories and track delivery.</p></div><label class="ws-toggle"><input type="checkbox" ${showArchived?'checked':''} onchange="pickerFilter('archived',this.checked)"><span>Show archived</span></label></div>
     ${wsMetrics([['Active',active,active===1?'Project underway':'Projects underway','folder'],['Open tasks',openCount,'Across visible projects','list-checks'],['Paused',paused,'Not in current delivery','clock'],['Completed',done,'Projects finished','check']])}
-    <div class="ws-project-toolbar"><div class="ws-search"><label class="ws-sr" for="workspace-project-search">Search projects</label><input id="workspace-project-search" type="search" value="${esc(workspaceProjectQuery)}" placeholder="Search projects…" oninput="wsSearch(this.value,this.id,v=>workspaceProjectQuery=v)"></div><div class="ws-result-count">${visible.length} ${visible.length===1?'project':'projects'}</div></div>
-    <div class="tabs2 ws-tabs" role="group" aria-label="Project sections">${[['all','All projects'],...Object.entries(SECT)].filter(([k])=>k==='all'||count(k)||psec===k).map(([k,n])=>`<button type="button" class="${psec===k?'on':''}" aria-pressed="${psec===k}" onclick="psec='${k}';render()">${n}<span>${count(k)}</span></button>`).join('')}</div>
-    ${groups.map(([st,n])=>{const g=visible.filter(p=>p.status===st);return g.length?`<div class="grp"><h2>${n}</h2><span class="ws-group-count">${g.length}</span></div><div class="grid pgrid">${g.map(card).join('')}</div>`:'';}).join('')}
-    ${visible.length?'':all.length?wsEmpty('No projects match','Try a different section or search term.'): `<div class="ws-empty">${icon('folder',28)}<strong>No projects yet</strong><span>Import your repositories with <code>agent-hq scan --add</code>.</span></div>`}
+    ${pickerContext()}${pickerForm()}${pickerButtons()}
+    <div class="ws-project-toolbar"><div class="ws-search"><label class="ws-sr" for="workspace-project-search">Search projects</label><input id="workspace-project-search" type="search" value="${esc(workspaceProjectQuery)}" placeholder="Search projects…" oninput="wsSearch(this.value,this.id,v=>{workspaceProjectQuery=v;pickerSave({query:v})})"></div><div class="ws-result-count">${visible.length} ${visible.length===1?'project':'projects'}</div></div>
+    <div class="tabs2 ws-tabs" role="group" aria-label="Project sections">${[['all','All projects'],...Object.entries(SECT)].filter(([k])=>k==='all'||count(k)||psec===k).map(([k,n])=>`<button type="button" class="${psec===k?'on':''}" aria-pressed="${psec===k}" onclick="pickerFilter('section','${k}')">${n}<span>${count(k)}</span></button>`).join('')}</div>
+    ${(pref.mode==='recent'?[['recent','Recently opened']]:groups).map(([st,n])=>{const g=st==='recent'?visible:visible.filter(p=>p.status===st);return g.length?`<div class="grp"><h2>${n}</h2><span class="ws-group-count">${g.length}</span></div><div class="grid pgrid">${g.map(card).join('')}</div>`:'';}).join('')}
+    ${visible.length?'':all.length?wsEmpty('No projects match','Try All or clear the section and search. Open a project to add it to Recent; mark it as a favorite in its details.'): `<div class="ws-empty">${icon('folder',28)}<strong>No projects yet</strong><span>Choose Import repository above to add one local Git folder.</span></div>`}
     </section>`;
 }
 
@@ -63,18 +66,19 @@ function filtered(){
     &&(!q||[t.title,t.body].some(v=>String(v||'').toLowerCase().includes(q))));
 }
 function Tasks(){
+  pickerPrefs();
   const people=[...new Set(S.tasks.map(t=>t.assignee).filter(Boolean))].sort();
   const visible=filtered(),openCount=visible.filter(isOpen).length;
   const available=S.projects.filter(p=>p.status!=='archive'||p.id===+F.project);
   const bar=`<div class="filters ws-task-filters"><div class="seg" role="group" aria-label="Task view">${['Board','List'].map(m=>`<button type="button" class="${taskMode===m?'on':''}" aria-pressed="${taskMode===m}" onclick="taskMode='${m}';localStorage.setItem('agent-hq.taskMode',taskMode);render()">${icon(m==='Board'?'squares-four':'list',17)} ${m}</button>`).join('')}</div>
-    <div class="ws-filter"><label for="workspace-task-project">Project</label><select id="workspace-task-project" onchange="F.project=this.value;render()">${wsOption('','All projects',F.project)}${available.map(p=>wsOption(p.id,p.name,F.project)).join('')}</select></div>
+    <div class="ws-filter"><label for="workspace-task-project">Project</label><select id="workspace-task-project" onchange="pickerSelectBoard(this.value,false)">${wsOption('','All projects',F.project)}${available.map(p=>wsOption(p.id,p.name,F.project)).join('')}</select></div>
     <div class="ws-filter"><label for="workspace-task-assignee">Assignee</label><select id="workspace-task-assignee" onchange="F.assignee=this.value;render()">${wsOption('','Anyone',F.assignee)}${wsOption('none','Unassigned',F.assignee)}${people.map(a=>wsOption(a,a,F.assignee)).join('')}</select></div>
     <div class="ws-search"><label class="ws-sr" for="workspace-task-search">Search tasks</label><input id="workspace-task-search" type="search" placeholder="Search tasks…" value="${esc(F.q)}" oninput="wsSearch(this.value,this.id,v=>F.q=v)"></div>
-    ${(F.project||F.assignee||F.q)?'<button type="button" class="btn ws-clear" onclick="F.project=\'\';F.assignee=\'\';F.q=\'\';render()">Clear filters</button>':''}</div>`;
+    ${(F.project||F.assignee||F.q)?'<button type="button" class="btn ws-clear" onclick="F.assignee=\'\';F.q=\'\';pickerSelectBoard(\'\',false)">Clear filters</button>':''}</div>`;
   const quick=`<form class="quick ws-quick-task" onsubmit="event.preventDefault();quickAdd(this)"><label class="ws-sr" for="qa">Task title</label><div class="ws-quick-input">${icon('plus',19)}<input id="qa" name="t" placeholder="Add a task…" autocomplete="off" required></div><button class="btn primary" type="submit">${icon('plus',17)}<span>Add task</span></button></form>`;
   return `<section class="workspace ws-tasks"><div class="top"><div><h1>Tasks</h1><p class="muted">Prioritize work, see dependencies and move it forward.</p></div><span class="ws-top-note">${openCount} open · including subtasks</span></div>
     ${wsMetrics([['Open',openCount,'Includes subtasks','list-checks'],['In progress',visible.filter(t=>t.status==='doing').length,'Currently underway','robot'],['Review',visible.filter(t=>t.status==='review').length,'Ready to inspect','shield-check'],['Blocked',visible.filter(t=>t.status==='blocked').length,'Waiting for resolution','warning']])}
-    ${bar}${quick}<div class="ws-board-heading"><h2>${taskMode==='Board'?'Task board':'Task list'}</h2><span>${taskMode==='Board'?'Parent cards group matching subtasks · drag to move':'Edit status directly or open a task'}</span></div>${taskMode==='Board'?board():listView()}
+    ${pickerContext()}${bar}${quick}<div class="ws-board-heading"><h2>${taskMode==='Board'?'Task board':'Task list'}</h2><span>${taskMode==='Board'?'Parent cards group matching subtasks · drag to move':'Edit status directly or open a task'}</span></div>${taskMode==='Board'?board():listView()}
     <div class="ws-shortcuts">Keyboard: <kbd>n</kbd> add task <span>·</span> <kbd>Esc</kbd> close details</div></section>`;
 }
 function quickAdd(f){const v=f.t.value.trim();if(!v)return;act({action:'task_add',title:v,project_id:F.project?+F.project:null,assignee:F.assignee&&F.assignee!=='none'?F.assignee:''},'Task added');}
@@ -123,7 +127,7 @@ function wireBoard(cardSel,colSel,field,save){
 
 /* ---------- drawer ---------- */
 function openTask(id){open={type:'task',id};renderDrawer();}
-function openProject(id){open={type:'project',id};renderDrawer();}
+function openProject(id){pickerTrack(proj(id));open={type:'project',id};renderDrawer();}
 function closeDrawer(){
   open=null;
   clearTimeout(window._workspaceDrawerFocusTimer);
@@ -178,14 +182,16 @@ function projectDrawer(){
   const p=proj(open.id);if(!p)return wsDrawerHeading('Project','')+wsEmpty('Project not found','It may have been removed.','warning');
   const set=f=>`act({action:'project_set',id:${p.id},${f}:this.value})`;
   const ts=S.tasks.filter(t=>t.project_id===p.id),ent=S.entries.filter(e=>e.project_id===p.id).slice(0,12);
+  const starred=pickerPrefs().favorites.includes(p.slug);
   return wsDrawerHeading('Project',esc(p.path||''))+
+    `<div class="picker-actions"><button type="button" id="picker-star" class="btn" aria-pressed="${starred}" onclick="pickerStar(${p.id})">${starred?'Remove favorite':'Add favorite'}</button><a class="btn" href="?open=project:${p.id}#projects" aria-label="Permalink to this project">Project link</a></div>`+
     `<label class="ws-sr" for="ws-field-name">Project name</label><input id="ws-field-name" class="dt" value="${esc(p.name)}" onchange="${set('name')}">
     <div class="fields ws-drawer-fields">${wsField('status','Status',fieldSel('status',[['active','Active'],['paused','Paused'],['done','Done'],['archive','Archived']],p.status,set('status')))}
     ${wsField('section','Section',fieldSel('section',Object.entries(SECT),p.section,set('section')))}${wsField('kind','Kind',fieldSel('kind',[['own','Own product'],['client','Client work']],p.kind,set('kind')))}
     ${p.kind==='client'?wsField('client','Client',`<input id="ws-field-client" value="${esc(p.client)}" onchange="${set('client')}">`):''}</div>`+
     wsDrawerSection('Summary',`<label class="ws-sr" for="ws-field-summary">Summary</label><textarea id="ws-field-summary" class="ws-summary-edit" onchange="${set('summary')}">${esc(p.summary)}</textarea>`)+
     wsDrawerSection('Where we left off',`<div class="ws-note">${esc(p.note)||'<span class="faint">Nothing recorded yet.</span>'}</div>`)+
-    wsDrawerSection('Open tasks',`<div class="list">${ts.filter(isOpen).filter(t=>!t.parent_id).map(taskRow).join('')||'<div class="ws-mini-empty">No open tasks.</div>'}</div>`,`<button class="btn sm" onclick="F.project='${p.id}';view='Tasks';closeDrawer();render()">Open board ${icon('arrow-right',16)}</button>`)+
+    wsDrawerSection('Open tasks',`<div class="list">${ts.filter(isOpen).filter(t=>!t.parent_id).map(taskRow).join('')||'<div class="ws-mini-empty">No open tasks.</div>'}</div>`,`<button class="btn sm" onclick="pickerSelectBoard(${p.id},true)">Open board ${icon('arrow-right',16)}</button>`)+
     wsDrawerSection('Journal',ent.map(entryHtml).join('')||'<div class="ws-mini-empty">No journal entries.</div>')+
     ((S.mission_control?.missions||[]).some(m=>m.project_id===p.id)?'<div class="ws-drawer-footer">Mission history is protected. Choose Archived above to hide this project without losing checkpoints or evidence.</div>':`<div class="ws-danger"><button class="btn" onclick="if(confirm('Remove this project from Agent HQ? Tasks stay, the folder will not be auto-added again.'))act({action:'project_forget',id:${p.id}},'Removed').then(result=>{if(result)closeDrawer()})">Remove from Agent HQ</button></div>`);
 }

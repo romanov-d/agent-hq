@@ -30,6 +30,7 @@ DASHBOARD_ASSETS = {
     "/assets/shell.js": ("shell.js", "text/javascript; charset=utf-8"),
     "/assets/missions.js": ("missions.js", "text/javascript; charset=utf-8"),
     "/assets/overview.js": ("overview.js", "text/javascript; charset=utf-8"),
+    "/assets/project-picker.js": ("project-picker.js", "text/javascript; charset=utf-8"),
     "/assets/workspace.js": ("workspace.js", "text/javascript; charset=utf-8"),
     "/assets/system.js": ("system.js", "text/javascript; charset=utf-8"),
     "/assets/start.js": ("start.js", "text/javascript; charset=utf-8"),
@@ -116,6 +117,16 @@ def _apply_action(conn, a):
         return {"task": core.set_task(conn, int(a["id"]), **fields)}
     if act == "log":
         return {"id": core.log(conn, a["text"], a.get("kind", "note"), pid(), a.get("task_id"))}
+    if act == "project_context":
+        if set(a) != {"action", "id"}:
+            raise ValueError("Expected one project ID.")
+        from agenthq.project_picker import selected_context
+        return selected_context(conn, a["id"])
+    if act == "project_import":
+        if set(a) != {"action", "path"}:
+            raise ValueError("Expected one explicit repository path.")
+        from agenthq.project_picker import import_root
+        return import_root(conn, a["path"])
     if act == "project_set":
         fields = {k: v for k, v in a.items() if k in core.PROJECT_FIELDS}
         core.set_project(conn, int(a["id"]), **fields)
@@ -173,7 +184,9 @@ class Handler(BaseHTTPRequestHandler):
             with closing(core.connect()) as conn:
                 # One read transaction pins mission counts, evidence and events to the same snapshot.
                 conn.execute("BEGIN")
+                from agenthq.project_picker import ui_scope
                 st = core.state(conn)
+                st["project_picker_scope"] = ui_scope()
                 st["mission_control"] = dashboard_missions(conn)
             st["capabilities"] = dashboard_catalog.snapshot(db_read=True)
             return self._send(200, st)

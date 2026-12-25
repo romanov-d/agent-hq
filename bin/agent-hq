@@ -695,10 +695,13 @@ def main():
 
     sub.add_parser("doctor", help="check the installation").set_defaults(fn=cmd_doctor)
 
+    from agenthq import sandbox_store
+    sandbox_store.configure(sub)
+
     args = ap.parse_args()
     try:
         fn = getattr(args, "fn", None) or cmd_status
-        if fn in (cmd_install, cmd_codex_hooks, cmd_crash_lab, cmd_security_gate, cmd_visual_proof):
+        if fn in (sandbox_store.dispatch, cmd_install, cmd_codex_hooks, cmd_crash_lab, cmd_security_gate, cmd_visual_proof):
             return fn(None, args)
         conn = core.connect()
         try:

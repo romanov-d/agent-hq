@@ -18,10 +18,13 @@ def run(conn):
         print(f"[{mark}] {what}" + (f"\n       {hint}" if hint and passed is not True else ""))
 
     line(sys.version_info >= (3, 8), f"Python {sys.version.split()[0]}", "Python 3.8+ is required")
+    git = shutil.which("git")
+    line(bool(git), "Git found" if git else "Git not found; repository imports and Git proofs unavailable",
+         "Install Git yourself, then run doctor again; no downloads were attempted.")
     line(True, f"Database {core.db_path()}")
     n = conn.execute("SELECT COUNT(*) FROM projects").fetchone()[0]
     line(True if n else None, f"{n} projects tracked",
-         "" if n else "Run `agent-hq scan --add` or start a tracked project")
+         "" if n else "Choose Projects → Import repository and enter one Git root; no home scan is needed")
 
     last = conn.execute("SELECT started_at,provider FROM sessions ORDER BY id DESC LIMIT 1").fetchone()
     line(True if last else None,
