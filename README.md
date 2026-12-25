@@ -1,32 +1,44 @@
-<p align="center">
-  <img src="docs/brand/agent-hq-ascii-cover.png" alt="Agent HQ — Keep the work. Prove what ships." width="100%">
-</p>
-
 <a name="agent-hq"></a>
 <h1 align="center">Agent HQ</h1>
 <p align="center"><strong>Keep the work. Prove what ships.</strong></p>
+<p align="center">Free, open-source workspace for coding agents. Recover interrupted work and verify the exact commit before shipping.</p>
 <p align="center">
-  <a href="https://agent.atoms.solutions/"><img alt="Website" src="https://img.shields.io/badge/Website-agent.atoms.solutions-3956BC?style=flat-square"></a>
-  <a href="https://agent.atoms.solutions/#start"><img alt="Install from source" src="https://img.shields.io/badge/Install-from%20source-3956BC?style=flat-square"></a>
-  <a href="https://github.com/romanov-d/agent-hq/releases"><img alt="GitHub Releases" src="https://img.shields.io/badge/Releases-GitHub-24292F?style=flat-square"></a>
-  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-24292F?style=flat-square"></a>
+  <a href="https://agent.atoms.solutions/#start"><img src="docs/brand/cta-install.png" alt="Install on Mac from source" width="204"></a>
+  <a href="https://agent.atoms.solutions/"><img src="docs/brand/cta-website.png" alt="Visit the Agent HQ website" width="204"></a>
+  <a href="https://github.com/romanov-d/agent-hq/releases"><img src="docs/brand/cta-releases.png" alt="View GitHub releases" width="204"></a>
 </p>
+<p align="center"><a href="https://agent.atoms.solutions/#start"><strong>Install from source</strong></a> · <a href="https://agent.atoms.solutions/">Website</a> · <a href="https://github.com/romanov-d/agent-hq/releases">Releases</a> · <a href="#quickstart">Quickstart</a> · <a href="#documentation">Docs</a> · <a href="LICENSE">MIT</a></p>
+<p align="center"><img src="docs/brand/agent-hq-ascii-cover.png" alt="Agent HQ — Keep the work. Prove what ships." width="530"></p>
 
-**A free, open-source, local-first workspace for coding agents.**
-Coordinate tasks, recover interrupted work from Git checkpoints, and verify changes before shipping — with evidence tied to the exact commit.
+Agent HQ coordinates your coding work in a local workspace. Run tasks in isolated Git worktrees, recover from saved checkpoints, and keep independent verification evidence. Bring your own agent; the released native worker integration supports Codex CLI. No hosted account or provider key is required for the offline demos.
 
-No hosted Agent HQ account. No model API key required for the dashboard or offline demos. Bring your own coding agent; native worker integration currently supports Codex CLI.
+## A look at the next interface
 
-[Quickstart](#quickstart) · [What it does](#what-it-does) · [Connect an agent](#connect-your-coding-agent) · [Crash Lab](#crash-lab) · [Documentation](#documentation)
+**Development preview · not included in the public v0.6.0 source release.** Real captures of the redesigned workspace using illustrative data, not live agent activity.
 
-![Agent HQ dashboard showing project activity, missions and recorded work](docs/img/dashboard-overview-public-v06.png)
+![Agent HQ next interface — Overview](docs/img/overview-development-preview.png)
 
-<sub>Actual v0.6.0 dashboard with illustrative projects and synthetic records — not live model activity or a production benchmark.</sub>
+<table>
+<tr>
+<td width="50%"><a href="docs/img/project-workspace-development-preview.png"><img src="docs/img/project-workspace-development-preview.png" alt="Development preview: project workspace" width="100%"></a><br><strong>Project workspace</strong></td>
+<td width="50%"><a href="docs/img/tasks-development-preview.png"><img src="docs/img/tasks-development-preview.png" alt="Development preview: task board" width="100%"></a><br><strong>Task board</strong></td>
+</tr>
+<tr>
+<td><a href="docs/img/workstream-development-preview.png"><img src="docs/img/workstream-development-preview.png" alt="Development preview: workstream" width="100%"></a><br><strong>Workstream</strong></td>
+<td><a href="docs/img/projects-development-preview.png"><img src="docs/img/projects-development-preview.png" alt="Development preview: project directory" width="100%"></a><br><strong>Projects</strong></td>
+</tr>
+</table>
+
+[Light theme](docs/img/overview-light-development-preview.png) · [Capabilities preview](docs/img/capabilities-development-preview.png) · [Preview gallery](docs/development-preview.md) · [Screenshots of the current v0.6.0 release](docs/dashboard.md)
 
 <a name="why-agent-hq-exists"></a>
 <a name="what-the-system-consists-of"></a>
 
-## What it does
+## What you can run today
+
+<a name="what-it-does"></a>
+
+Public v0.6.0 includes the following capabilities. The preview above is a separate development build.
 
 | Capability | Why it matters |
 | --- | --- |
@@ -80,9 +92,7 @@ QUEUED -> RUNNING -> REVIEW -- independent checks pass --> VERIFIED
 
 The recovery demo exercises an interrupted attempt, a failing unit test, and a subsequent verified commit. It also checks that six simultaneous claimants produce exactly one winner. These are reproducible coordination checks, not a model benchmark.
 
-![Agent HQ mission recovery inspector](docs/img/mission-recovery-public-v06.png)
-
-<sub>Actual release UI showing a synthetic expired lease and pending evidence. No live worker or passing check is claimed in this view.</sub>
+[Recovery inspector in the current v0.6.0 release](docs/img/mission-recovery-public-v06.png) — synthetic expired lease and pending evidence.
 
 [Mission overview](docs/img/mission-dark-public-v06.png) · [Light mode](docs/img/mission-light-public-v06.png) · [Previously recorded worker-claims screenshot](docs/img/mission-workers-v06.png) · [Mobile view](docs/img/mission-mobile-light-public-v06.png)
 
@@ -173,7 +183,7 @@ The local dashboard can organize records and requeue tasks. Worker launches, ind
 
 The offline demo exercises two consumer projects and pinned producer revisions. It observes three passing producer smoke checks, ten passing combinations and two intended incompatibilities. Each mismatch includes expected and actual output plus the relevant commit SHAs. A compatible handwritten revision restores both checkout combinations; it is not an AI-generated fix.
 
-![Crash Lab showing the committed historical case in the dashboard](docs/img/dashboard-crash-lab-public-v06.png)
+[Crash Lab in the current v0.6.0 dashboard](docs/img/dashboard-crash-lab-public-v06.png)
 
 [Previously recorded synthetic compatibility matrix](docs/img/crash-lab-v06.png)
 
@@ -205,7 +215,7 @@ The JSON and self-contained HTML reports distinguish measured mismatches from se
 
 - **Eight skills:** task tracking, spec-first implementation, debug loop, review-before-done, UI design, security pass, ship checklist and Crash Lab. [Browse skills](skills/). Guidance is not a permission grant, automated installation or proof a model followed it.
 
-![Agent HQ capabilities and packaged tool inventory](docs/img/dashboard-capabilities-public-v06.png)
+[Current release capability inventory](docs/img/dashboard-capabilities-public-v06.png)
 
 [Full dashboard gallery](docs/dashboard.md) · [Screenshot provenance](docs/img/screenshots-v06.md) · [Security Gate](docs/img/dashboard-security-gate-public-v06.png) · [Visual Proof](docs/img/dashboard-visual-proof-public-v06.png)
 
