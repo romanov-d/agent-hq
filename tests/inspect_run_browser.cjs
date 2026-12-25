@@ -12,7 +12,7 @@ const out=process.env.EVIDENCE;
      const ctx=await browser.newContext({viewport:{width,height},colorScheme:theme,serviceWorkers:'block'}),page=await ctx.newPage(),errors=[];
      await ctx.route('**/*',r=>new URL(r.request().url()).origin===process.env.BASE?r.continue():r.abort());
      page.on('pageerror',e=>errors.push(String(e)));
-     await page.goto(process.env.BASE);
+     await page.goto(process.env.BASE+'/#missions');
      await page.locator('[data-worker-task]').waitFor();
      await page.locator('[data-worker-task]').first().click();
      const task=await page.locator('#mission-inspector h3').textContent();
