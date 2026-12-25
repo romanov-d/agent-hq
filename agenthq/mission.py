@@ -331,8 +331,10 @@ def expire_leases(conn, mission_id=None):
         return _expire(conn, mission_id=mission_id)
 
 
-def requeue(conn, task_id):
+def requeue(conn, task_id, expected_attempt=None):
     with _write(conn):
+        if expected_attempt is not None and get_task(conn, task_id)["current_attempt_id"] != expected_attempt:
+            raise ValueError("Attempt changed; refresh before retrying")
         _expire(conn, task_id=task_id)
         task = get_task(conn, task_id)
         if task["status"] not in _RETRY:
@@ -431,6 +433,10 @@ def snapshot(conn, mission_id=None):
         attempts = [_attempt(r, at) for r in conn.execute("SELECT " + _ATTEMPT_FIELDS +
                     " FROM mission_attempts a JOIN mission_tasks t ON t.id=a.task_id" +
                     where("t.mission_id") + " ORDER BY a.id", args)]
+        from agenthq import run_monitor
+        runtimes = run_monitor.observations(conn, mission_id, at)
+        for attempt in attempts:
+            attempt["runtime"] = runtimes.get(attempt["id"]) or run_monitor.unobserved()
         events = []
         for r in conn.execute("SELECT id,mission_id,task_id,attempt_id,kind,created_at,metadata_json "
                               "FROM mission_events" + where("mission_id") + " ORDER BY id", args):

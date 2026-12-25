@@ -400,7 +400,7 @@ class MigrationTest(unittest.TestCase):
         for _ in range(2):
             c = core.connect(self.path)
             try:
-                self.assertEqual(c.execute("SELECT value FROM meta WHERE key='schema'").fetchone()[0], "3")
+                self.assertEqual(c.execute("SELECT value FROM meta WHERE key='schema'").fetchone()[0], core.SCHEMA_VERSION)
                 self.assertEqual(c.execute("SELECT status FROM tasks").fetchone()[0], "done")
                 self.assertEqual(c.execute("SELECT provider FROM sessions").fetchone()[0], "previous-provider")
                 self.assertEqual(c.execute("SELECT tool_kind FROM codex_turn_events").fetchone()[0], "edit")
@@ -408,6 +408,28 @@ class MigrationTest(unittest.TestCase):
                 self.assertFalse(c.execute("PRAGMA foreign_key_check").fetchall())
             finally:
                 c.close()
+
+    def test_v3_attempts_survive_runtime_migration_without_fabricated_pings(self):
+        c = core.connect(self.path)
+        try:
+            project = core.register(c, self.temp.name)
+            mid = m.create_mission(c, project["id"], "Migration")["id"]
+            m.add_task(c, mid, "Queued")
+            job = m.claim_next(c, mid, "Manual")
+            c.execute("DROP TABLE mission_runtime")
+            c.execute("UPDATE meta SET value='3' WHERE key='schema'")
+            c.commit()
+        finally:
+            c.close()
+        c = core.connect(self.path)
+        try:
+            attempt, = m.snapshot(c, mid)["attempts"]
+            self.assertEqual(attempt["id"], job["attempt_id"])
+            self.assertEqual(attempt["status"], "running")
+            self.assertEqual(attempt["runtime"]["health"], "unobserved")
+            self.assertFalse(c.execute("PRAGMA foreign_key_check").fetchall())
+        finally:
+            c.close()
 
     def test_incomplete_migration_is_atomic(self):
         self.v2()
@@ -440,7 +462,7 @@ class MigrationTest(unittest.TestCase):
             finally:
                 c.close()
         with concurrent.futures.ThreadPoolExecutor(8) as pool:
-            self.assertEqual(set(pool.map(initial, range(8))), {"3"})
+            self.assertEqual(set(pool.map(initial, range(8))), {core.SCHEMA_VERSION})
 
 
 def context_connection(path):

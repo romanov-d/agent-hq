@@ -42,7 +42,7 @@ PORT = int(os.environ.get("AGENTHQ_PORT", 7788))
 
 def dashboard_missions(conn):
     """The browser gets operational metadata, never input prompts, tokens, argv or logs."""
-    from agenthq import mission
+    from agenthq import mission, run_monitor
 
     snapshot = mission.snapshot(conn)
     def pick(row, *keys):
@@ -57,7 +57,7 @@ def dashboard_missions(conn):
     attempts = []
     for row in snapshot["attempts"]:
         item = pick(row, "id", "mission_id", "task_id", "owner", "status", "checkpoint_sha",
-                    "lease_expires_at", "lease_expired", "created_at")
+                    "lease_expires_at", "lease_expired", "created_at", "runtime")
         # No private absolute paths or session ids in the dashboard payload.
         item["worktree_name"] = os.path.basename((row.get("worktree") or "").rstrip("/"))
         attempts.append(item)
@@ -72,16 +72,7 @@ def dashboard_missions(conn):
                                 }.get(argv[0] if argv else "", "Check")
             item["results"].append(details)
         evidence.append(item)
-    events = []
-    statuses = {"queued", "running", "review", "verified", "interrupted", "failed", "blocked"}
-    for row in snapshot["events"]:
-        event = pick(row, "id", "mission_id", "task_id", "attempt_id", "kind", "created_at")
-        metadata = row.get("metadata") or {}
-        if metadata.get("status") in statuses:
-            event["status"] = metadata["status"]
-        if type(metadata.get("passed")) is bool:
-            event["passed"] = metadata["passed"]
-        events.append(event)
+    events = [run_monitor.clean_event(row) for row in snapshot["events"]]
     return {
         "missions": [pick(r, "id", "project_id", "title", "status", "task_count", "verified_count")
                      for r in snapshot["missions"]],
@@ -105,11 +96,13 @@ def _apply_action(conn, a):
     if act in ("session_list", "session_import", "session_export", "session_edit"):
         return workbench.session_action(conn, a)
     if act == "mission_requeue":
-        if (set(a) != {"action", "task_id"} or type(a["task_id"]) is not int
+        if (set(a) not in ({"action", "task_id"}, {"action", "task_id", "attempt_id"})
+                or ("attempt_id" in a and (type(a["attempt_id"]) is not int or not 0 < a["attempt_id"] < 2**63))
+                or type(a["task_id"]) is not int
                 or not 0 < a["task_id"] < 2**63):
             raise ValueError("expected one positive integer task_id")
         from agenthq import mission
-        mission.requeue(conn, a["task_id"])
+        mission.requeue(conn, a["task_id"], expected_attempt=a.get("attempt_id"))
         return {"task_id": a["task_id"]}
     pid = lambda: a.get("project_id") or None
     if act == "task_add":
@@ -195,6 +188,16 @@ class Handler(BaseHTTPRequestHandler):
                 st["mission_control"] = dashboard_missions(conn)
             st["capabilities"] = dashboard_catalog.snapshot(db_read=True)
             return self._send(200, st)
+        handoff = re.fullmatch(r"/api/handoff/([1-9][0-9]{0,17})/([1-9][0-9]{0,17})", path)
+        if handoff:
+            from agenthq import run_monitor
+            try:
+                with closing(core.connect()) as conn:
+                    conn.execute("BEGIN")
+                    data = run_monitor.handoff(conn, *map(int, handoff.groups()))
+                return self._send(200, data)
+            except ValueError:
+                return self._send(404, {"error": "run not found"})
         if path in ("/", "/index.html"):
             page = dashboard_catalog.read_packaged(("agenthq", "dashboard.html"), 512 * 1024)
             if page is not None:

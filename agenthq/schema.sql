@@ -172,3 +172,14 @@ CREATE TABLE IF NOT EXISTS mission_evidence (
   results_json TEXT NOT NULL,
   created_at REAL NOT NULL
 );
+
+-- A lease can also be held by a manual worker: these observations are optional.
+CREATE TABLE IF NOT EXISTS mission_runtime (
+  attempt_id INTEGER PRIMARY KEY REFERENCES mission_attempts(id) ON DELETE CASCADE,
+  handle TEXT UNIQUE NOT NULL,
+  started_at REAL NOT NULL,
+  last_ping_at REAL NOT NULL,
+  cancel_requested_at REAL,
+  ended_at REAL,
+  exit_code INTEGER
+);

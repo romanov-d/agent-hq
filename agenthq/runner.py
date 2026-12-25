@@ -16,7 +16,7 @@ import tempfile
 import threading
 import time
 
-from agenthq import core, mission
+from agenthq import core, mission, run_monitor
 
 
 class RunnerError(ValueError):
@@ -212,41 +212,56 @@ def _sigterm():
             signal.signal(signal.SIGTERM, previous)
 
 
+def _wait_child(proc, timeout):
+    """Observe completion without releasing the owned PID until group cleanup.
+
+    Older POSIX Python builds without waitid can reap the direct child here;
+    group cleanup then conservatively skips numeric PIDs that may be reused.
+    """
+    if not all(hasattr(os, k) for k in ("waitid", "P_PID", "WNOWAIT")):
+        return proc.wait(timeout=timeout)
+    end = time.monotonic() + timeout
+    while True:
+        event = os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+        if event is not None and event.si_pid:
+            return event.si_status if event.si_code == os.CLD_EXITED else -event.si_status
+        remaining = end - time.monotonic()
+        if remaining <= 0:
+            raise subprocess.TimeoutExpired("owned worker", timeout)
+        time.sleep(min(.05, remaining))
+
+
 def _stop_group(proc):
-    # start_new_session=True owns this group, not the terminal's group.
-    # macOS sometimes denies a signal to a group that has already exited.
-    # Never use signal 0; after a successful TERM, a reaped leader is sufficient
-    # to retain an interrupted checkpoint even if residual cleanup is denied.
-    # Detached or inaccessible descendants are best effort, not an OS sandbox.
-    term_sent = False
+    # No read of a database PID. The only caller has exclusive ownership of an
+    # unreaped Popen child launched with start_new_session=True. Do NOT reap or
+    # poll between group signals: its PID could then be recycled by the OS.
+    if proc.returncode is not None:
+        return
     try:
         try:
             os.killpg(proc.pid, signal.SIGTERM)
-            term_sent = True
+            try:
+                if all(hasattr(os, k) for k in ("waitid", "P_PID", "WNOWAIT")):
+                    _wait_child(proc, .5)
+                else:
+                    time.sleep(.5)  # keep leader unreaped across group signals
+            except subprocess.TimeoutExpired:
+                pass
+            if proc.returncode is None:
+                os.killpg(proc.pid, signal.SIGKILL)
         except ProcessLookupError:
-            return
-        try:
-            proc.wait(timeout=0.5)
-        except subprocess.TimeoutExpired:
             pass
-        try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        except PermissionError:
-            if not (term_sent and proc.poll() is not None):
-                raise
-    except PermissionError as exc:
-        # The initial signal was denied or the leader is still alive. Fail
-        # closed; never mark an unconfirmed live attempt safe to seal.
-        if proc.poll() is None:
-            proc.kill()
-        raise RunnerError("Could not confirm owned process-group cleanup; inspect retained worktree") from exc
+        except PermissionError as exc:
+            # Darwin can deny group signals when only the exited leader remains.
+            # Do not signal again after poll: it reaps an exited child.
+            if proc.poll() is None:
+                proc.kill()
+                raise RunnerError("Could not confirm owned process-group cleanup; inspect retained worktree") from exc
     finally:
         proc.wait(timeout=5)
 
 
-def _invoke(exe, tree, prompt, renew, timeout, interval, cancel_event):
+def _invoke(exe, tree, prompt, renew, timeout, interval, cancel_event, observation):
     # Keep prompts out of argv and transcripts out of HQ. No secrets from
     # worker output are ingested into local status, events or evidence.
     with tempfile.TemporaryFile() as instructions:
@@ -270,6 +285,8 @@ def _invoke(exe, tree, prompt, renew, timeout, interval, cancel_event):
             end = time.monotonic() + timeout
             next_renew = time.monotonic() + interval
             try:
+                observation.start()
+                next_ping = time.monotonic() + 1
                 while True:
                     if cancel_event is not None and cancel_event.is_set():
                         return "interrupted", "Attempt cancelled; explicit requeue required"
@@ -280,18 +297,24 @@ def _invoke(exe, tree, prompt, renew, timeout, interval, cancel_event):
                     if now >= next_renew:
                         renew()
                         next_renew = time.monotonic() + interval
-                    wait = min(left, max(0.01, next_renew - now))
+                    wait = min(left, max(0.01, min(next_renew, next_ping) - now))
                     if cancel_event is not None:
                         wait = min(wait, 0.2)
                     try:
-                        rc = proc.wait(timeout=wait)
+                        rc = _wait_child(proc, wait)
                         if rc == 0:
                             return "review", "Runner completed; independent verification required"
                         return "failed", "Codex exited with status %d" % rc
                     except subprocess.TimeoutExpired:
-                        pass
+                        if time.monotonic() >= next_ping:
+                            if observation.ping():
+                                return "interrupted", "Operator requested cancellation; explicit requeue required"
+                            next_ping = time.monotonic() + 1
             finally:
-                _stop_group(proc)
+                try:
+                    _stop_group(proc)
+                finally:
+                    observation.stopped(proc.returncode)
 
 
 def _prepare(db_path, mission_id, project_root, worktree_root, codex_bin,
@@ -372,7 +395,8 @@ def run_next(db_path, mission_id, owner, *, project_root, worktree_root,
                       "verify the task.\nStarting commit: %s\nTask: %s\n%s\n"
                       % (base, job["title"], job.get("body") or ""))
             try:
-                status, message = _invoke(exe, tree, prompt, renew, timeout, min(5, lease_seconds/4), cancel_event)
+                status, message = _invoke(exe, tree, prompt, renew, timeout, min(5, lease_seconds/4),
+                                          cancel_event, run_monitor.Observation(conn, job))
             except KeyboardInterrupt:
                 status, message = "interrupted", "Stopped by operator; explicit requeue required"
             renew()

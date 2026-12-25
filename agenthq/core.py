@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 SCHEMA = os.path.join(HERE, "schema.sql")
-SCHEMA_VERSION = "3"
+SCHEMA_VERSION = "4"
 
 TASK_STATUSES = ("todo", "doing", "review", "blocked", "done", "drop")
 OPEN_STATUSES = ("todo", "doing", "review", "blocked")
@@ -72,7 +72,7 @@ def _connect_base(path=None):
             return conn
         conn.execute("BEGIN IMMEDIATE")
         ver = version()  # another process may have migrated while we waited
-        if ver not in (None, "1", "2", SCHEMA_VERSION):
+        if ver not in (None, "1", "2", "3", SCHEMA_VERSION):
             raise ValueError("Unsupported Agent HQ schema version: %s" % ver)
         if ver != SCHEMA_VERSION:
             # executescript() implicitly commits: execute complete statements one

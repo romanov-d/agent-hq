@@ -248,8 +248,14 @@ def cmd_mission(conn, args):
             result = mission.claim_next(conn, mid, args.owner, lease_seconds=args.lease_seconds)
         elif cmd == "expire":
             result = {"expired": mission.expire_leases(conn, mid)}
+        elif cmd in ("inspect", "handoff", "cancel"):
+            from agenthq import run_monitor
+            if cmd == "cancel":
+                result = run_monitor.request_cancel(conn, task_id, args.attempt)
+            else:
+                result = run_monitor.handoff(conn, task_id, args.attempt)
         elif cmd == "requeue":
-            result = mission.requeue(conn, task_id)
+            result = mission.requeue(conn, task_id, expected_attempt=args.attempt)
         elif cmd in ("run", "supervise"):
             if not args.allow_execute:
                 raise ValueError("Review the task and pass --allow-execute to start local Codex workers.")
@@ -308,7 +314,13 @@ def mission_parsers(sub):
     claim.add_argument("--owner", required=True)
     claim.add_argument("--lease-seconds", type=int, default=60)
     ops.add_parser("expire", help="expire abandoned leases, without retrying tasks").add_argument("mission_id", type=int)
-    ops.add_parser("requeue").add_argument("task_id", type=int)
+    retry = ops.add_parser("requeue")
+    retry.add_argument("task_id", type=int)
+    retry.add_argument("--attempt", type=int, help="fence a retry to the currently inspected attempt")
+    for name in ("inspect", "handoff", "cancel"):
+        command = ops.add_parser(name, help="inspect/export a redacted run or request a fenced stop")
+        command.add_argument("task_id", type=int)
+        command.add_argument("--attempt", type=int, required=name == "cancel")
     run = ops.add_parser("run", help="claim and run next task in an isolated worktree")
     run.add_argument("mission_id", type=int)
     run.add_argument("--owner", required=True)

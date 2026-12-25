@@ -70,20 +70,22 @@ class RunnerTests(unittest.TestCase):
 
     def test_group_exit_permission_probe_is_not_required(self):
         import signal
-        proc = mock.Mock(pid=1234)
+        proc = mock.Mock(pid=1234, returncode=None)
         proc.wait.return_value = -signal.SIGTERM
         proc.poll.return_value = -signal.SIGTERM
-        with mock.patch.object(runner.os, "killpg", side_effect=[None, PermissionError(1, "denied")]) as group:
+        with mock.patch.object(runner, "_wait_child", return_value=-signal.SIGTERM), \
+                mock.patch.object(runner.os, "killpg", side_effect=[None, PermissionError(1, "denied")]) as group:
             runner._stop_group(proc)
         self.assertEqual(group.call_args_list, [mock.call(1234, signal.SIGTERM), mock.call(1234, signal.SIGKILL)])
         proc.kill.assert_not_called()
 
     def test_denied_termination_of_live_leader_fails_closed(self):
         import signal
-        proc = mock.Mock(pid=1234)
-        proc.wait.side_effect = [subprocess.TimeoutExpired("worker", 0.5), -signal.SIGKILL]
+        proc = mock.Mock(pid=1234, returncode=None)
+        proc.wait.return_value = -signal.SIGKILL
         proc.poll.return_value = None
-        with mock.patch.object(runner.os, "killpg", side_effect=[None, PermissionError(1, "denied")]):
+        with mock.patch.object(runner, "_wait_child", side_effect=subprocess.TimeoutExpired("owned worker", .5)), \
+                mock.patch.object(runner.os, "killpg", side_effect=[None, PermissionError(1, "denied")]):
             with self.assertRaises(runner.RunnerError):
                 runner._stop_group(proc)
         proc.kill.assert_called_once()

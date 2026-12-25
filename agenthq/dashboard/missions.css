@@ -212,3 +212,8 @@
   .overview .ov-project-progress svg{display:none}
   .overview .ov-mission .tag{justify-self:end}
 }
+
+.mc .st-stale{color:var(--amber);background:var(--amber-soft)}
+.mc .run-choices{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}
+.mc .run-choices [aria-pressed="true"]{font-weight:700;color:var(--accent);background:var(--accent-soft)}
+.mc details[data-run-details] summary{cursor:pointer;padding:7px 0}
