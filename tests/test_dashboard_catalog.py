@@ -4,6 +4,7 @@ import hashlib
 import http.client
 import json
 import os
+import re
 from pathlib import Path
 import socket
 import tempfile
@@ -151,6 +152,11 @@ class CatalogHTTPTests(unittest.TestCase):
         # Check the shipped picker explicitly; the loop below exercises every registered
         # asset. Adding a separately tested page should not break a fixed historical count.
         self.assertIn("/assets/project-picker.js", server.DASHBOARD_ASSETS)
+        # No missing bundle and no registered file outside the shipped UI.
+        html = (dashboard_catalog.ROOT / "agenthq" / "dashboard.html").read_text()
+        referenced = set(re.findall(r'(?:src|href)="(/assets/[^"]+)"', html))
+        self.assertTrue(referenced)
+        self.assertEqual(set(server.DASHBOARD_ASSETS), referenced)
         for path, (filename, mime) in server.DASHBOARD_ASSETS.items():
             with self.subTest(path=path):
                 code, headers, raw = self.call(path)
