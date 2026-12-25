@@ -60,9 +60,12 @@ def normalize_tags(value):
 
 
 def edit_task(conn, payload):
-    from agenthq import core
+    from agenthq import core, project_picker
     tid, expected = payload.get("id"), payload.get("revision")
-    fields = {k:v for k,v in payload.items() if k not in ("action","id","revision")}
+    scope_fields = {"source_project_token", "target_project_token"}
+    fields = {k:v for k,v in payload.items() if k not in {"action", "id", "revision"} | scope_fields}
+    if "project_id" not in fields and scope_fields.intersection(payload):
+        raise ValueError("Project token is only accepted for a project change")
     if type(tid) is not int or type(expected) is not int or not fields or set(fields)-set(core.TASK_FIELDS):
         raise ValueError("Expected task ID, revision and editable fields")
     if not set(fields) <= {"title","body","status","priority","assignee","due","blocked_by","project_id","tags"}:
@@ -81,8 +84,22 @@ def edit_task(conn, payload):
             raise ValueError("Invalid due date") from None
     conn.execute("BEGIN IMMEDIATE")
     try:
-        if core.get_task(conn,tid)["revision"] != expected:
+        old = core.get_task(conn, tid)
+        if old["revision"] != expected:
             raise Conflict("Task changed since you opened it. Refresh and retry.")
+        if "project_id" in fields:
+            target = core._task_link(fields["project_id"])
+            # Source and destination identify the exact immutable registrations
+            # shown by the drawer, not merely reusable row IDs. The writer lock
+            # prevents deletion/re-registration between validation and mutation.
+            for pid, key in ((old["project_id"], "source_project_token"),
+                             (target, "target_project_token")):
+                token = payload.get(key)
+                if pid is not None:
+                    project_picker.require_scope(conn, pid, token)
+                elif token is not None and token != "":
+                    raise ValueError("Inbox must not have a project token")
+            fields["project_id"] = target
         return {"task":core.set_task(conn,tid,**fields)}
     except BaseException:
         conn.rollback()

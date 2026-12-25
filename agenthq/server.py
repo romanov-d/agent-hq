@@ -130,6 +130,8 @@ def _apply_action(conn, a):
                 conn.rollback()
             raise
     if act == "task_set":
+        if "project_id" in a:
+            raise ValueError("Use revision-fenced board_edit to change a task project")
         fields = {k: v for k, v in a.items() if k in core.TASK_FIELDS}
         return {"task": core.set_task(conn, int(a["id"]), **fields)}
     if act == "log":

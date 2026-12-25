@@ -45,7 +45,9 @@ class TaskBoundary(unittest.TestCase):
         prior=core.get_task(self.db,self.c)
         with self.assertRaisesRegex(ValueError,"Parent belongs"):
             server._apply_action(self.db,{"action":"board_edit","id":self.c,
-                                         "revision":prior["revision"],"status":"done","project_id":str(self.b)})
+                                          "revision":prior["revision"],"status":"done","project_id":str(self.b),
+                                         "source_project_token":self.db.execute("SELECT scope_token FROM projects WHERE id=?",(self.a,)).fetchone()[0],
+                                         "target_project_token":self.db.execute("SELECT scope_token FROM projects WHERE id=?",(self.b,)).fetchone()[0]})
         self.assertEqual(core.get_task(self.db,self.c),prior)
         updated=server._apply_action(self.db,{"action":"board_edit","id":self.c,
                                               "revision":prior["revision"],"title":"Changed"})["task"]

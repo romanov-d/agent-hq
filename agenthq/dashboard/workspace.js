@@ -165,6 +165,18 @@ function wsDrawerHeading(type,meta){
   return `<div class="ws-drawer-head"><div><div class="ws-drawer-type">${icon(type==='Task'?'list-checks':type==='Project'?'folder':'users',18)}<span>${type}</span></div>${meta?`<div class="ws-drawer-meta">${meta}</div>`:''}</div><button class="btn ws-close" id="workspace-drawer-close" aria-label="Close details" title="Close (Escape)" onclick="closeDrawer()">${icon('x',19)}</button></div>`;
 }
 function wsDrawerSection(title,body,aside=''){return `<section class="ws-drawer-section"><div class="ch"><h2>${esc(title)}</h2>${aside}</div>${body}</section>`;}
+// Transfer with the source and option snapshot actually rendered in this drawer.
+function taskProjectField(t){
+  const options=S.projects.filter(p=>p.status!=='archive'||p.id===t.project_id);
+  const source=proj(t.project_id)?.scope_token||'';
+  return `<select id="ws-field-project_id" data-source-project-token="${esc(source)}" onchange="moveBoardTask(this,${t.id},${t.revision})">${wsOption('','Inbox',t.project_id)}${options.map(p=>`<option value="${p.id}" data-project-token="${esc(p.scope_token)}"${p.id===t.project_id?' selected':''}>${esc(p.name)}</option>`).join('')}</select>`;
+}
+function moveBoardTask(select,id,revision){
+  const target=select.selectedOptions[0];
+  return act({action:'board_edit',id,revision,project_id:target.value?Number(target.value):null,
+    source_project_token:select.dataset.sourceProjectToken||null,
+    target_project_token:target.dataset.projectToken||null});
+}
 function taskDrawer(){
   const t=S.tasks.find(x=>x.id===open.id);if(!t)return wsDrawerHeading('Task','')+wsEmpty('Task not found','It may have been removed.','warning');
   const set=f=>`act({action:'board_edit',id:${t.id},revision:${t.revision},${f}:this.value})`;
@@ -174,7 +186,7 @@ function taskDrawer(){
     <div class="fields ws-drawer-fields">${wsField('status','Status',fieldSel('status',Object.entries(TST),t.status,set('status')))}${wsField('priority','Priority',fieldSel('priority',[[0,'P0 urgent'],[1,'P1 this week'],[2,'P2 normal'],[3,'P3 someday']],t.priority,set('priority')))}
     ${wsField('assignee','Assignee',`<input id="ws-field-assignee" value="${esc(t.assignee)}" placeholder="Unassigned" onchange="${set('assignee')}">`)}
     ${wsField('due','Due date',`<input id="ws-field-due" type="date" value="${esc(t.due||'')}" onchange="${set('due')}">`)}
-    ${wsField('project_id','Project',fieldSel('project_id',[['','Inbox'],...S.projects.filter(p=>p.status!=='archive'||p.id===t.project_id).map(p=>[p.id,p.name])],t.project_id,set('project_id')))}
+    ${wsField('project_id','Project',taskProjectField(t))}
     ${wsField('tags','Tags',`<input id="ws-field-tags" maxlength="200" value="${esc(t.tags||'')}" placeholder="release, ui" onchange="${set('tags')}">`)}
     ${t.status==='blocked'?wsField('blocked_by','Waiting for',`<input id="ws-field-blocked_by" value="${esc(t.blocked_by)}" onchange="${set('blocked_by')}">`):''}</div>`+
     wsDrawerSection('Context and acceptance criteria',`<label class="ws-sr" for="ws-field-body">Context and acceptance criteria</label><textarea id="ws-field-body" onchange="${set('body')}">${esc(t.body)}</textarea>`)+
