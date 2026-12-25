@@ -53,10 +53,10 @@ function taskInspector(t, attempts, proofs){
     ?remaining+' attempt'+(remaining===1?'':'s')+' left. Requeue only; a worker must claim the next attempt.</div><button class="btn primary recover" data-requeue="'+mid(t.id)+'"'+(requeuePending?' disabled':'')+'>Requeue task</button>'
     :'Attempt limit reached. No more retries are available.</div>')+'</div>':'';
   const controls=current?'<div class="chunk"><div class="rowhead"><h4>'+icon('list-checks',17)+'Run handoff</h4>'
-    +'<a class="btn" href="/api/handoff/'+mid(t.id)+'/'+mid(current.id)+'" download="agent-hq-run-'+mid(current.id)+'.json">Download JSON</a></div>'
+    +'<a class="btn" data-run-export="'+mid(current.id)+'" href="/api/handoff/'+mid(t.id)+'/'+mid(current.id)+'" download="agent-hq-run-'+mid(current.id)+'.json">Download JSON</a></div>'
     +'<div class="small muted">Exact checkpoint, proof and redacted events.</div>'
     +(current.status==='running'&&!current.lease_expired&&current.runtime?.handle&&!current.runtime.ended_at?'<div class="record">Stop from the registered project:</div><code>agent-hq mission cancel '+mid(t.id)+' --attempt '+mid(current.id)+'</code>':'')+'</div>':'';
-  const runSection=current?'<div class="chunk"><h4>'+icon('clock',17)+'Run inspector</h4>'+runTabs+'<details data-run-details="'+mid(current.id)+'"'+(openedRunDetails.has(current.id)?' open':'')+'><summary>Attempt #'+mid(current.id)+' · '+esc(MSTATUS[displayAttemptStatus(current)]||'Unknown')+'</summary>'+items+'</details></div>':'';
+  const runSection=current?'<div class="chunk"><h4>'+icon('clock',17)+'Run inspector</h4>'+runTabs+'<details data-run-details="'+mid(current.id)+'"'+(openedRunDetails.has(current.id)?' open':'')+'><summary data-run-summary="'+mid(current.id)+'">Attempt #'+mid(current.id)+' · '+esc(MSTATUS[displayAttemptStatus(current)]||'Unknown')+'</summary>'+items+'</details></div>':'';
   return title+recovery+runSection+controls+(depends.length?'<div class="record dependency">Depends on '+depends.map(id=>'#'+mid(id)).join(', ')+'</div>':'')
     +'<div class="chunk"><div class="rowhead"><h4>'+icon('shield-check',17)+'Verification evidence</h4><span class="small muted">'+(Number(t.check_count)||0)+' configured check'+(Number(t.check_count)===1?'':'s')+'</span></div>'
     +(proofRows||noRows(current&&current.checkpoint_sha?'Checkpoint saved. No check result has been recorded.':'No evidence yet. A checkpoint alone is not proof.'))+'</div>'
