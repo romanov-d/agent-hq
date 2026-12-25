@@ -60,6 +60,16 @@ AGENTHQ_DB="$ROOT/hq.db" bin/agent-hq ui
 
 Open **Projects → Import repository** and paste one absolute Git root. Nothing in your home directory is scanned. Search with `/`, move between focused project cards with the arrow keys and press Enter to inspect a project. Its details include **Add favorite**, **Project link**, and **Open board** for project-specific tasks. [Private sandbox backup, restore, export and reset](docs/sandbox.md).
 
+## From project to verified change
+
+1. Open a local Git project explicitly. The [workspace and attention inbox](docs/workbench.md) show real task, session, and review states; completed work is distinct from verified work.
+2. Run an authorized mission using the current native Codex adapter. The [run inspector](docs/run-inspector.md) separates lease validity, observed heartbeat, past attempts and recovery; it does not pretend an unobserved process is alive.
+3. Inspect the exact Git checkpoint with [repository readiness and Review Packet](docs/review-packet.md). Independently collect or inspect the declared evidence, compare base/head, and export a portable review. Missing, stale or imported-but-not-witnessed evidence does not pass.
+4. Review the [project skills and MCP registry](docs/project-registry.md) before enabling a pin. Listing tools does not execute them. Use [policy explain](docs/policy.md) for a local dry-run of a structured action; it is not execution enforcement or an OS sandbox.
+5. Keep a separate [disposable sandbox backup](docs/sandbox.md) for local demos. Do not expose the loopback dashboard publicly.
+
+The [74-task roadmap](docs/roadmap/BACKLOG-74.md) tracks work in four phases, including explicit UX acceptance. It describes both shipped and planned work, with status per task.
+
 ## What the system consists of
 
 ```text
