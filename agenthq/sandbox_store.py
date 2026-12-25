@@ -80,7 +80,9 @@ def snapshot(path, output, restore=False):
                 marked(target)
                 if target.execute("PRAGMA foreign_key_check").fetchone():
                     raise ValueError("Restored database failed reference checks.")
-    print("Restored into a new sandbox." if restore else "Private local backup created; do not share raw backups.")
+    print("Restored full workspace into a new sandbox." if restore else
+          "Private full SQLite backup (includes free text and stored paths); do not share.")
+    print("Source: %s\nDestination: %s" % (path, output))
 
 
 def export(path, output):
@@ -94,6 +96,7 @@ def export(path, output):
     with fresh(output) as dest:
         dest.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     print("Exported aggregate counts only. No names, paths, prompts, identities or credentials.")
+    print("Source: %s\nDestination: %s" % (path, output))
 
 
 def reset(path, confirmation):
@@ -108,7 +111,7 @@ def reset(path, confirmation):
         with clean:
             clean.execute("INSERT INTO meta(key,value) VALUES('sandbox_kind',?)", (MARK,))
         clean.backup(dest)
-    print("Reset synthetic sandbox. Repository files were not touched.")
+    print("Reset synthetic sandbox: %s. All workspace records removed; repository files were not touched." % path)
 
 
 def configure(sub):

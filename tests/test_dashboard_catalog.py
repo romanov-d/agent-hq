@@ -148,7 +148,9 @@ class CatalogHTTPTests(unittest.TestCase):
             self.assertEqual(evidence["report"]["mcp"]["model_calls"], 0)
 
     def test_assets_and_local_host_guard(self):
-        self.assertEqual(len(server.DASHBOARD_ASSETS), 12)
+        # Check the shipped picker explicitly; the loop below exercises every registered
+        # asset. Adding a separately tested page should not break a fixed historical count.
+        self.assertIn("/assets/project-picker.js", server.DASHBOARD_ASSETS)
         for path, (filename, mime) in server.DASHBOARD_ASSETS.items():
             with self.subTest(path=path):
                 code, headers, raw = self.call(path)

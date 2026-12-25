@@ -50,8 +50,9 @@ function Projects(){
   const openCount=S.tasks.filter(t=>isOpen(t)&&all.some(p=>p.id===t.project_id)).length;
   return `<section class="workspace ws-projects">
     <div class="top"><div><h1>Projects</h1><p class="muted">Explore your repositories and track delivery.</p></div><label class="ws-toggle"><input type="checkbox" ${showArchived?'checked':''} onchange="pickerFilter('archived',this.checked)"><span>Show archived</span></label></div>
-    ${wsMetrics([['Active',active,active===1?'Project underway':'Projects underway','folder'],['Open tasks',openCount,'Across visible projects','list-checks'],['Paused',paused,'Not in current delivery','clock'],['Completed',done,'Projects finished','check']])}
-    ${pickerContext()}${pickerForm()}${pickerButtons()}
+    ${pickerContext()}${pickerForm()}
+    ${S.projects.length ? wsMetrics([['Active',active,active===1?'Project underway':'Projects underway','folder'],['Open tasks',openCount,'Across visible projects','list-checks'],['Paused',paused,'Not in current delivery','clock'],['Completed',done,'Projects finished','check']]) : ''}
+    ${pickerButtons()}
     <div class="ws-project-toolbar"><div class="ws-search"><label class="ws-sr" for="workspace-project-search">Search projects</label><input id="workspace-project-search" type="search" value="${esc(workspaceProjectQuery)}" placeholder="Search projects…" oninput="wsSearch(this.value,this.id,v=>{workspaceProjectQuery=v;pickerSave({query:v})})"></div><div class="ws-result-count">${visible.length} ${visible.length===1?'project':'projects'}</div></div>
     <div class="tabs2 ws-tabs" role="group" aria-label="Project sections">${[['all','All projects'],...Object.entries(SECT)].filter(([k])=>k==='all'||count(k)||psec===k).map(([k,n])=>`<button type="button" class="${psec===k?'on':''}" aria-pressed="${psec===k}" onclick="pickerFilter('section','${k}')">${n}<span>${count(k)}</span></button>`).join('')}</div>
     ${(pref.mode==='recent'?[['recent','Recently opened']]:groups).map(([st,n])=>{const g=st==='recent'?visible:visible.filter(p=>p.status===st);return g.length?`<div class="grp"><h2>${n}</h2><span class="ws-group-count">${g.length}</span></div><div class="grid pgrid">${g.map(card).join('')}</div>`:'';}).join('')}
@@ -185,7 +186,7 @@ function projectDrawer(){
   const set=f=>`act({action:'project_set',id:${p.id},${f}:this.value})`;
   const ts=S.tasks.filter(t=>t.project_id===p.id),ent=S.entries.filter(e=>e.project_id===p.id).slice(0,12);
   const starred=pickerPrefs().favorites.includes(p.slug);
-  return wsDrawerHeading('Project',esc(p.path||''))+
+  return wsDrawerHeading('Project',p.path?`<details class="picker-path"><summary>Repository path</summary><code>${esc(p.path)}</code></details>`:'')+
     `<div class="picker-actions"><button type="button" id="picker-star" class="btn" aria-pressed="${starred}" onclick="pickerStar(${p.id})">${starred?'Remove favorite':'Add favorite'}</button><a class="btn" href="?open=project:${p.id}#projects" aria-label="Permalink to this project">Project link</a></div>`+
     `<label class="ws-sr" for="ws-field-name">Project name</label><input id="ws-field-name" class="dt" value="${esc(p.name)}" onchange="${set('name')}">
     <div class="fields ws-drawer-fields">${wsField('status','Status',fieldSel('status',[['active','Active'],['paused','Paused'],['done','Done'],['archive','Archived']],p.status,set('status')))}

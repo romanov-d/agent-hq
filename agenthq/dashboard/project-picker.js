@@ -49,7 +49,7 @@ async function pickerImport(form){
     const r=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json','X-AgentHQ':'1'},
       body:JSON.stringify({action:'project_import',path:form.elements.root.value})});
     result=await r.json();if(!r.ok||!result.ok)throw Error(result.error||'Import failed.');
-    pickerSave({query:'',mode:'all',section:'all',archived:true});workspaceProjectQuery='';psec='all';showArchived=true;
+    // Import opens details directly. Preserve the operator's filters and search.
     await load();openProject(result.id);toast(result.existing?'Already tracked':'Project imported');
   }catch(e){feedback.textContent=e.message||'Cannot reach local server.'}
   finally{button.disabled=false}
@@ -74,6 +74,10 @@ function pickerBranchHint(){return pickerPrefs().branch?'Branch at selection: '+
 function pickerContext(){
   const prefs=pickerPrefs(),p=S.projects.find(x=>x.slug===prefs.active);if(!p)return '';
   return '<p class="ws-top-note"><strong>Task board: '+esc(p.name)+'</strong> · <span data-picker-branch>'+esc(pickerBranchHint())+'</span></p>';
+}
+function openProjectImport(){
+  navigate('Projects');const details=document.querySelector('.picker-import');
+  if(details){details.open=true;details.querySelector('input')?.focus();}
 }
 function pickerForm(){return '<details class="picker-import"><summary>Import repository</summary><form onsubmit="event.preventDefault();pickerImport(this)"><label for="picker-root">Absolute local Git root</label><input id="picker-root" name="root" type="text" autocomplete="off" placeholder="/path/to/project" required><button type="submit" class="btn primary">Import this folder</button><small>Registers only the folder you enter. No scan, clone or agent launch.</small><span role="status" aria-live="polite"></span></form></details>';}
 document.addEventListener('keydown',e=>{
