@@ -322,7 +322,7 @@ Installing Agent HQ does not register these MCPs, download packages, use an exis
 
 ## Skills
 
-Agent HQ ships eight reusable workflow instructions. The Skills page displays the bundled text; reading it does not activate a skill or establish that a model followed it. Use the relevant skill with your coding agent. Native managed installation currently targets Codex.
+Agent HQ ships thirteen reusable workflow instructions. [Project registry](docs/project-registry.md) pins exact policy + content, and exports only explicitly enabled instructions. The Skills page displays the bundled text; reading it does not activate a skill or establish that a model followed it. Use the relevant skill with your coding agent. Native managed installation currently targets Codex.
 
 | Skill | When to use |
 |---|---|
@@ -334,6 +334,11 @@ Agent HQ ships eight reusable workflow instructions. The Skills page displays th
 | [security-pass](skills/security-pass/SKILL.md) | Review trust boundaries, credentials, permissions and external inputs |
 | [ship-checklist](skills/ship-checklist/SKILL.md) | Verify release prerequisites and the intended deployment boundary |
 | [crash-lab](skills/crash-lab/SKILL.md) | Rehearse interface changes across pinned Git revisions |
+| [frontend-state](skills/frontend-state/SKILL.md) | Check out-of-order UI updates and focus |
+| [backend-contract](skills/backend-contract/SKILL.md) | Check retry, rejection and persistence |
+| [architecture-boundary](skills/architecture-boundary/SKILL.md) | Test a dependency boundary |
+| [docs-replay](skills/docs-replay/SKILL.md) | Replay a quickstart without hidden context |
+| [performance-budget](skills/performance-budget/SKILL.md) | Measure a fixed workload against a declared budget |
 
 The UI-design and security-pass skills describe evidence-based reviews, screenshot/interaction checks, trust boundaries and optional tooling. The optional CLI gates above execute separately reviewed local tools when authorized. Skills do not install scanners, browser services, design connectors or additional packages.
 

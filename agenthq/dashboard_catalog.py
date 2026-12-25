@@ -20,8 +20,7 @@ from . import codex_install, mcp_server
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILLS = ("agent-hq", "crash-lab", "debug-loop", "review-before-done",
-          "security-pass", "ship-checklist", "spec-first", "ui-design")
+SKILLS = ('agent-hq', 'architecture-boundary', 'backend-contract', 'crash-lab', 'debug-loop', 'docs-replay', 'frontend-state', 'performance-budget', 'review-before-done', 'security-pass', 'ship-checklist', 'spec-first', 'ui-design')
 # Review and update this digest alongside deliberate changes to the historical
 # example. A modified/replaced artifact is not silently described as checked in.
 HISTORICAL_REPORT_SHA256 = "11da596451b8498ca55fc2b242c0bdd89b971b50b2d69c66eb4d687ca313001b"

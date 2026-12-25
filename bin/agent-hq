@@ -601,6 +601,8 @@ def main():
     policy_parsers(sub)
     from agenthq.review_cli import parsers as review_parsers
     review_parsers(sub)
+    from agenthq import registry_cli
+    registry_cli.configure(sub)
     mission_parsers(sub)
     crash_lab_parsers(sub)
     security_gate_parsers(sub)

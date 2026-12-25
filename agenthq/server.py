@@ -33,6 +33,7 @@ DASHBOARD_ASSETS = {
     "/assets/project-picker.js": ("project-picker.js", "text/javascript; charset=utf-8"),
     "/assets/workspace.js": ("workspace.js", "text/javascript; charset=utf-8"),
     "/assets/ledger.js": ("ledger.js", "text/javascript; charset=utf-8"),
+    "/assets/registry.js": ("registry.js", "text/javascript; charset=utf-8"),
     "/assets/system.js": ("system.js", "text/javascript; charset=utf-8"),
     "/assets/start.js": ("start.js", "text/javascript; charset=utf-8"),
     "/assets/brand.svg": ("brand.svg", "image/svg+xml; charset=utf-8"),
@@ -95,6 +96,13 @@ def _apply_action(conn, a):
         return workbench.edit_task(conn, a)
     if act in ("session_list", "session_import", "session_export", "session_edit"):
         return workbench.session_action(conn, a)
+    if act in ("registry_inspect", "registry_change"):
+        from agenthq import registry
+        if act == "registry_change":
+            return registry.for_dashboard(conn, a)
+        if set(a) != {"action", "project_id"}:
+            raise ValueError("unexpected registry fields")
+        return registry.inspect(conn, a["project_id"])
     if act == "mission_requeue":
         if (set(a) not in ({"action", "task_id"}, {"action", "task_id", "attempt_id"})
                 or ("attempt_id" in a and (type(a["attempt_id"]) is not int or not 0 < a["attempt_id"] < 2**63))

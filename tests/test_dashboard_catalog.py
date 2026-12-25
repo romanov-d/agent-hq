@@ -157,6 +157,7 @@ class CatalogHTTPTests(unittest.TestCase):
         referenced = set(re.findall(r'(?:src|href)="(/assets/[^"]+)"', html))
         self.assertTrue(referenced)
         self.assertEqual(set(server.DASHBOARD_ASSETS), referenced)
+        self.assertIn("/assets/registry.js", server.DASHBOARD_ASSETS)
         for path, (filename, mime) in server.DASHBOARD_ASSETS.items():
             with self.subTest(path=path):
                 code, headers, raw = self.call(path)
