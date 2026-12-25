@@ -16,6 +16,10 @@
       const select=this.querySelector('[data-r-project]');
       const context=typeof pickerPrefs==='function'?pickerPrefs():{};
       const selectedSlug=context.active||'';
+      if(context.lost){
+        preferred=null;select.value='';select.disabled=true;
+        this.querySelector('[data-r-detail]').textContent='The active project changed. Select a current project in the workspace picker.';return;
+      }
       const validToken=t=>typeof t==='string'&&/^[a-f0-9]{32}$/.test(t);
       const active=projects.find(p=>p.slug===selectedSlug&&validToken(p.scope_token)&&p.scope_token===context.activeToken);
       const remembered=preferred&&projects.find(p=>String(p.id)===preferred.id&&validToken(p.scope_token)&&p.scope_token===preferred.token);

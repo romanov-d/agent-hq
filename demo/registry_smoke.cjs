@@ -96,6 +96,18 @@ c.commit();c.close()`],{cwd:resolve(__dirname,'..'),env:{PATH:process.env.PATH,H
       await mcp.locator('[data-r-op=pin]').waitFor();
       assert.equal(await mcp.locator('[data-r-project]').inputValue(),'2');
       assert.equal(await mcp.locator('[data-r-project]').isDisabled(),true);
+      // A global picker losing its identity must not fall back to another
+      // previously remembered registry selection or to the recycled ID.
+      const replaceActive=spawnSync(process.env.PYTHON || 'python3',['-B','-c',`from agenthq import core
+c=core.connect()
+core.forget_project(c,2)
+c.execute("INSERT INTO projects(id,name,slug) VALUES(2,'Fixture Beta','fixture-2')")
+c.commit();c.close()`],{cwd:resolve(__dirname,'..'),env:{PATH:process.env.PATH,HOME:home,AGENTHQ_DB:join(home,'fixture.db')}});
+      assert.equal(replaceActive.status,0,String(replaceActive.stderr));
+      await page.reload();
+      await mcp.getByText('The active project changed.',{exact:false}).waitFor();
+      assert.equal(await mcp.locator('[data-r-project]').inputValue(),'');
+      assert.equal(await mcp.locator('[data-r-op]').count(),0);
       assert.deepEqual(faults,[]);
       console.log(name,theme,width,'pin/enable/remove, isolated selection, stale response, canceled MCP profile, recycled project rejected, selected scope carried Skills→Access, no overflow/error: PASS');
       await browser.close();browser=null;
