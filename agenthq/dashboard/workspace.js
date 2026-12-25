@@ -94,7 +94,7 @@ function card(t){
 }
 function board(){
   const matching=filtered();
-  const l=matching.filter(t=>!t.parent_id||!matching.some(x=>x.id===t.parent_id));
+  const l=matching.filter(t=>!t.parent_id||!matching.some(x=>sameParent(t,x)));
   return `<div class="board ws-board" role="region" aria-label="Task board; scroll horizontally to see statuses" tabindex="0">${BOARD.map(st=>{let g=l.filter(t=>t.status===st);
     if(st==='done')g=g.filter(t=>day(t.done_at)>=shift(-14)).sort((a,b)=>(b.done_at||'').localeCompare(a.done_at||''));
     else g.sort((a,b)=>a.priority-b.priority||(a.due||'9').localeCompare(b.due||'9'));
@@ -110,9 +110,9 @@ function listView(){
     <td class="hm"><span class="ws-list-assignee">${t.assignee?av(t.assignee)+' '+esc(t.assignee):'Unassigned'}</span></td><td class="num">${t.due?dueTag(t)||esc(t.due):'—'}</td></tr>`;};
   const out=[];
   ['doing','review','blocked','todo','done'].forEach(st=>{
-    const g=l.filter(t=>t.status===st&&(!t.parent_id||!l.some(x=>x.id===t.parent_id&&x.status===st)));if(!g.length)return;
+    const g=l.filter(t=>t.status===st&&(!t.parent_id||!l.some(x=>sameParent(t,x)&&x.status===st)));if(!g.length)return;
     out.push(`<tr class="ws-table-group"><td colspan="6">${wsStatus(st,TST[st])} <span class="ws-group-count">${g.length}</span></td></tr>`);
-    g.slice(0,150).forEach(t=>{out.push(line(t,Boolean(t.parent_id)));l.filter(x=>x.parent_id===t.id&&x.status===st).forEach(x=>out.push(line(x,true)));});
+    g.slice(0,150).forEach(t=>{out.push(line(t,Boolean(knownParent(t))));l.filter(x=>sameParent(x,t)&&x.status===st).forEach(x=>out.push(line(x,true)));});
     if(g.length>150)out.push(`<tr><td colspan="6" class="empty">${g.length-150} more tasks; refine filters to view.</td></tr>`);
   });
   return `<div class="card ws-table-wrap" role="region" aria-label="Task list" tabindex="0"><table><thead><tr><th scope="col">Task</th><th scope="col">Status</th><th scope="col" class="hm">Priority</th><th scope="col" class="hm">Project</th><th scope="col" class="hm">Assignee</th><th scope="col">Due</th></tr></thead><tbody>${out.join('')||'<tr><td colspan="6" class="empty">No tasks match.</td></tr>'}</tbody></table></div>`;
@@ -168,7 +168,7 @@ function wsDrawerSection(title,body,aside=''){return `<section class="ws-drawer-
 function taskDrawer(){
   const t=S.tasks.find(x=>x.id===open.id);if(!t)return wsDrawerHeading('Task','')+wsEmpty('Task not found','It may have been removed.','warning');
   const set=f=>`act({action:'board_edit',id:${t.id},revision:${t.revision},${f}:this.value})`;
-  const k=kids(t),par=t.parent_id?S.tasks.find(x=>x.id===t.parent_id):null,log=S.entries.filter(e=>e.task_id===t.id);
+  const k=kids(t),par=knownParent(t),log=S.entries.filter(e=>e.task_id===t.id&&e.project_id===t.project_id);
   return wsDrawerHeading('Task',`#${t.id}${par?` · subtask of <a href="#" onclick="openTask(${par.id});return false">#${par.id}</a>`:''}`)+
     `<label class="ws-sr" for="ws-field-title">Task title</label><input id="ws-field-title" class="dt" value="${esc(t.title)}" onchange="${set('title')}">
     <div class="fields ws-drawer-fields">${wsField('status','Status',fieldSel('status',Object.entries(TST),t.status,set('status')))}${wsField('priority','Priority',fieldSel('priority',[[0,'P0 urgent'],[1,'P1 this week'],[2,'P2 normal'],[3,'P3 someday']],t.priority,set('priority')))}
@@ -194,7 +194,7 @@ function projectDrawer(){
     ${p.kind==='client'?wsField('client','Client',`<input id="ws-field-client" value="${esc(p.client)}" onchange="${set('client')}">`):''}</div>`+
     wsDrawerSection('Summary',`<label class="ws-sr" for="ws-field-summary">Summary</label><textarea id="ws-field-summary" class="ws-summary-edit" onchange="${set('summary')}">${esc(p.summary)}</textarea>`)+
     wsDrawerSection('Where we left off',`<div class="ws-note">${esc(p.note)||'<span class="faint">Nothing recorded yet.</span>'}</div>`)+
-    wsDrawerSection('Open tasks',`<div class="list">${ts.filter(isOpen).filter(t=>!t.parent_id).map(taskRow).join('')||'<div class="ws-mini-empty">No open tasks.</div>'}</div>`,`<button class="btn sm" onclick="pickerSelectBoard(${p.id},true)">Open board ${icon('arrow-right',16)}</button>`)+
+    wsDrawerSection('Open tasks',`<div class="list">${ts.filter(isOpen).filter(t=>!knownParent(t)).map(taskRow).join('')||'<div class="ws-mini-empty">No open tasks.</div>'}</div>`,`<button class="btn sm" onclick="pickerSelectBoard(${p.id},true)">Open board ${icon('arrow-right',16)}</button>`)+
     wsDrawerSection('Journal',ent.map(entryHtml).join('')||'<div class="ws-mini-empty">No journal entries.</div>')+
     ((S.mission_control?.missions||[]).some(m=>m.project_id===p.id)?'<div class="ws-drawer-footer">Mission history is protected. Choose Archived above to hide this project without losing checkpoints or evidence.</div>':`<div class="ws-danger"><button class="btn" onclick="if(confirm('Remove this project from Agent HQ? Tasks stay, the folder will not be auto-added again.'))act({action:'project_forget',id:${p.id},project_token:'${p.scope_token}'},'Removed').then(result=>{if(result)closeDrawer()})">Remove from Agent HQ</button></div>`);
 }

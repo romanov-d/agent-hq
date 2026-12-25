@@ -33,7 +33,9 @@ const ago=ts=>{if(!ts)return'';const d=(Date.now()-new Date(ts.replace(' ','T'))
 const shift=n=>{const d=new Date();d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
 const money=(v,c)=>(c&&c!=='USD'?'':'$')+Math.round(v||0).toLocaleString('en-US')+(c&&c!=='USD'?' '+c:'');
 const isOpen=t=>['todo','doing','review','blocked'].includes(t.status);
-const kids=t=>S.tasks.filter(x=>x.parent_id===t.id);
+const sameParent=(child,parent)=>child.parent_id===parent.id&&child.project_id===parent.project_id;
+const knownParent=t=>t.parent_id?S.tasks.find(x=>sameParent(t,x)):undefined;
+const kids=t=>S.tasks.filter(x=>sameParent(x,t));
 const pill=(cls,txt)=>'<span class="pill '+cls+'">'+esc(txt)+'</span>';
 const av=a=>a?'<span class="av'+(a==='codex'?' codex':'')+'" title="'+esc(a)+'">'+esc(a[0].toUpperCase())+'</span>':'';
 const dueTag=t=>{if(!t.due||!isOpen(t))return'';const c=t.due<S.today?'over':t.due<=shift(2)?'soon':'faint';

@@ -103,3 +103,41 @@ test('stale project selection is cleared after same-ID replacement and server DB
     assert.equal(await page.locator('#drawer.open').count(),0);
   }finally{if(browser)await browser.close();await stop();fs.rmSync(dir,{recursive:true,force:true})}
 });
+test('historically inconsistent parent and journal never render under a different project',{skip:!pw,timeout:45000},async()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'hq-old-links-')),db=path.join(dir,'sandbox.db'),cli=path.join(root,'bin','agent-hq');
+  let child,browser;
+  try{
+    const env={...process.env,HOME:dir,AGENTHQ_DB:db,PYTHONDONTWRITEBYTECODE:'1'};
+    execFileSync(cli,['sandbox','init','--db',db],{env});
+    execFileSync('python3',['-c',[
+      'from agenthq import core',
+      'db=core.connect()',
+      'p=db.execute("INSERT INTO projects(slug,name) VALUES(?,?)",("a","A")).lastrowid',
+      'q=db.execute("INSERT INTO projects(slug,name) VALUES(?,?)",("b","B")).lastrowid',
+      'a=core.add_task(db,"A-parent",p)',
+      'b=core.add_task(db,"B-child",q)',
+      // Bypass current validated operations to model a preexisting inconsistency.
+      'db.execute("UPDATE tasks SET parent_id=? WHERE id=?",(a,b))',
+      'db.execute("INSERT INTO entries(ts,task_id,project_id,text) VALUES(?,?,?,?)",(core.now(),a,q,"B-foreign-journal"))',
+      'db.commit()'].join('\n')],{cwd:root,env});
+    const port=await reserve(),url='http://127.0.0.1:'+port;
+    child=spawn(cli,['ui','--port',String(port),'--no-open'],{env,stdio:'ignore'});
+    for(let i=0;i<100;i++){try{if((await fetch(url+'/api/state')).ok)break}catch{}await sleep(50)}
+    browser=await pw.chromium.launch({headless:true});
+    const page=await browser.newPage({viewport:{width:390,height:844}});
+    await page.goto(url+'/#tasks');await page.locator('.tc').first().waitFor();
+    assert.equal(await page.locator('.tc').count(),2);
+    await page.locator('[aria-label="Open task A-parent"]').click();
+    await page.locator('#drawer.open #ws-field-title').waitFor();
+    assert.doesNotMatch(await page.locator('#drawer').innerText(),/B-child|B-foreign-journal/);
+    await page.keyboard.press('Escape');
+    await page.locator('[aria-label="Open task B-child"]').click();
+    await page.locator('#drawer.open #ws-field-title').waitFor();
+    assert.doesNotMatch(await page.locator('#drawer .ws-drawer-head').innerText(),/subtask of/);
+    await page.keyboard.press('Escape');await page.getByRole('button',{name:'List',exact:true}).click();
+    const row=page.locator('tr[data-task="2"] td').first();
+    assert.equal(await row.evaluate(x=>x.classList.contains('sub')),false);
+    await page.goto(url+'/?open=project:2#projects');await page.locator('#drawer.open').waitFor();
+    assert.match(await page.locator('#drawer').innerText(),/B-child/);
+  }finally{if(browser)await browser.close();if(child&&child.exitCode===null){const exited=new Promise(r=>child.once('exit',r));child.kill();await exited}fs.rmSync(dir,{recursive:true,force:true})}
+});
