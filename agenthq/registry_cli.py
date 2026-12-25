@@ -10,6 +10,8 @@ def configure(sub):
         p = commands.add_parser(op)
         if op not in ("list", "context"):
             p.add_argument("ref", help="skill:NAME or mcp:NAME")
+        if op in registry.OPS or op == "probe":
+            p.add_argument("--project-token", required=True, help="identity from the reviewed registry item")
         if op in registry.OPS:
             p.add_argument("--version", required=True)
             p.add_argument("--sha256", required=True)
@@ -27,7 +29,11 @@ def run(conn, args):
     if not p:
         raise ValueError("use -p PROJECT before registry; no implicit selection")
     project, op = p["id"], args.registry_op
-    rows = registry.inspect(conn, project, include_instructions=op in ("inspect", "context"))["entries"]
+    reviewed_token = getattr(args, "project_token", p["scope_token"])
+    if reviewed_token != p["scope_token"]:
+        raise ValueError("project identity changed; select and inspect again")
+    rows = registry.inspect(conn, project, include_instructions=op in ("inspect", "context"),
+                            expected_token=reviewed_token)["entries"]
     ref = getattr(args, "ref", None)
     item = next((x for x in rows if x["ref"] == ref), None)
     if ref and not item:
@@ -39,7 +45,8 @@ def run(conn, args):
             x for x in rows if x["kind"] == "skill" and x["status"] == "enabled"]
     elif op == "probe":
         from .registry_probe import probe
-        out = probe(conn, project, ref, args.approve_listing)
+        out = probe(conn, project, ref, args.approve_listing, reviewed_token)
     else:
-        out = registry.change(conn, project, ref, op, args.version, args.sha256, getattr(args, "endpoint", ""))
+        out = registry.change(conn, project, ref, op, args.version, args.sha256, getattr(args, "endpoint", ""), expected_revision=item["revision"],
+                              project_token=reviewed_token)
     print(json.dumps(out, indent=2))

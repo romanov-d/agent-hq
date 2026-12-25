@@ -82,41 +82,63 @@ def endpoint(value):
     return value
 
 
-def _project(conn, project):
-    if type(project) is not int or not 0 < project < 2**63 or not conn.execute(
-            "SELECT 1 FROM projects WHERE id=?", (project,)).fetchone():
+def _project(conn, project, expected_token=UNSET):
+    if type(project) is not int or not 0 < project < 2**63:
         raise ValueError("select a registered project")
+    row = conn.execute("SELECT scope_token FROM projects WHERE id=?", (project,)).fetchone()
+    token = row["scope_token"] if row else None
+    if not isinstance(token, str) or not re.fullmatch(r"[a-f0-9]{32}", token):
+        raise ValueError("project identity unavailable; select a registered project")
+    if expected_token is not UNSET and expected_token != token:
+        raise ValueError("project identity changed; select and review the current project")
+    return token
 
 
 def _exists(conn):
     return bool(conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='registry_pins'").fetchone())
 
 
-def _rows(conn, project):
-    if not _exists(conn):
+def _scoped_rows_supported(conn):
+    return any(r["name"] == "project_token" for r in conn.execute("PRAGMA table_info(registry_pins)"))
+
+
+def _rows(conn, project, project_token):
+    # Old unbound rows or rows belonging to a replaced repository cannot
+    # become effective through numeric ID reuse.
+    if not _exists(conn) or not _scoped_rows_supported(conn):
         return {}
-    rows = conn.execute("SELECT * FROM registry_pins WHERE project_id=? ORDER BY ref", (project,))
+    rows = conn.execute("SELECT * FROM registry_pins WHERE project_id=? AND project_token=? ORDER BY ref",
+                        (project, project_token))
     return {r["ref"]: dict(r) for r in rows}
 
 
-def inspect(conn, project, include_instructions=False):
-    _project(conn, project)
-    pins = _rows(conn, project)
+def inspect(conn, project, include_instructions=False, expected_token=UNSET):
+    # Read pin state and project identity from the same SQLite snapshot, even
+    # if another process deletes/reimports a project with an identical id.
+    own_read = not conn.in_transaction
+    if own_read:
+        conn.execute("BEGIN")
+    try:
+        token = _project(conn, project, expected_token)
+        pins = _rows(conn, project, token)
+    finally:
+        if own_read:
+            conn.rollback()
     entries = []
     for ref, item in catalog(include_instructions).items():
         row = pins.get(ref) or {}
         same = row.get("digest") == item["sha256"] and row.get("version") == item["version"]
         state = ("stale" if not same else "enabled" if row["enabled"] else "disabled") if row else "not pinned"
         record = {"ref": ref, "status": state, "endpoint": row.get("endpoint", ""),
-                  "observed_tools": [], "listed_at": None, "revision": row.get("revision"), **item}
+                  "observed_tools": [], "listed_at": None, "revision": row.get("revision"), "project_token": token, **item}
         if same and row.get("listed_at"):
             record.update(observed_tools=json.loads(row["tools"]), listed_at=row["listed_at"])
         entries.append(record)
-    return {"project_id": project, "entries": entries}
+    return {"project_id": project, "project_token": token, "entries": entries}
 
 
-def change(conn, project, ref, op, version, digest, address="", expected_revision=UNSET):
-    _project(conn, project)
+def change(conn, project, ref, op, version, digest, address="", expected_revision=UNSET, project_token=None):
+    _project(conn, project, project_token)
     if not isinstance(ref, str) or not isinstance(op, str) or op not in OPS or not isinstance(address, str):
         raise ValueError("invalid registry action")
     item = catalog().get(ref)
@@ -128,35 +150,39 @@ def change(conn, project, ref, op, version, digest, address="", expected_revisio
     # Lazy additive table: read-only discovery does not write or migrate a project.
     with conn:
         conn.execute("BEGIN IMMEDIATE")
+        _project(conn, project, project_token)
         conn.execute("""CREATE TABLE IF NOT EXISTS registry_pins (
             project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            project_token TEXT NOT NULL,
             ref TEXT NOT NULL, version TEXT NOT NULL, digest TEXT NOT NULL,
             enabled INTEGER NOT NULL DEFAULT 0, endpoint TEXT NOT NULL DEFAULT '',
             revision TEXT NOT NULL, listed_at TEXT, tools TEXT NOT NULL DEFAULT '[]', PRIMARY KEY(project_id,ref))""")
-        old = _rows(conn, project).get(ref)
+        if not _scoped_rows_supported(conn):
+            conn.execute("ALTER TABLE registry_pins ADD COLUMN project_token TEXT")
+        old = _rows(conn, project, project_token).get(ref)
         if expected_revision is not UNSET and expected_revision != (old or {}).get("revision"):
             raise ValueError("project pin changed; review again")
         if op == "pin":
             if old and (old["version"], old["digest"], old["endpoint"]) == (version, digest, address):
                 return {"changed": False}
-            conn.execute("INSERT OR REPLACE INTO registry_pins(project_id,ref,version,digest,endpoint,revision) VALUES(?,?,?,?,?,?)",
-                         (project, ref, version, digest, address, uuid.uuid4().hex))
+            conn.execute("INSERT OR REPLACE INTO registry_pins(project_id,project_token,ref,version,digest,endpoint,revision) VALUES(?,?,?,?,?,?,?)",
+                         (project, project_token, ref, version, digest, address, uuid.uuid4().hex))
         elif op == "uninstall":
             if not old:
                 return {"changed": False}
-            conn.execute("DELETE FROM registry_pins WHERE project_id=? AND ref=?", (project, ref))
+            conn.execute("DELETE FROM registry_pins WHERE project_id=? AND project_token=? AND ref=?", (project, project_token, ref))
         elif not old or (old["version"], old["digest"]) != (version, digest):
             raise ValueError("pin the reviewed version first")
         else:
             if bool(old["enabled"]) == (op == "enable"):
                 return {"changed": False}
-            conn.execute("UPDATE registry_pins SET enabled=?,revision=?,listed_at=NULL,tools='[]' WHERE project_id=? AND ref=?",
-                         (int(op == "enable"), uuid.uuid4().hex, project, ref))
+            conn.execute("UPDATE registry_pins SET enabled=?,revision=?,listed_at=NULL,tools='[]' WHERE project_id=? AND project_token=? AND ref=?",
+                         (int(op == "enable"), uuid.uuid4().hex, project, project_token, ref))
     return {"changed": True}
 
 
 def for_dashboard(conn, payload):
-    if set(payload) != {"action", "project_id", "ref", "operation", "version", "sha256", "endpoint", "expected_revision"}:
+    if set(payload) != {"action", "project_id", "ref", "operation", "version", "sha256", "endpoint", "expected_revision", "project_token"}:
         raise ValueError("unexpected registry fields")
     return change(conn, payload["project_id"], payload["ref"], payload["operation"], payload["version"],
-                  payload["sha256"], payload["endpoint"], payload["expected_revision"])
+                  payload["sha256"], payload["endpoint"], payload["expected_revision"], payload["project_token"])

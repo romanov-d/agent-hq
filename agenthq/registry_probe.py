@@ -123,10 +123,10 @@ def _http(address):
     return _tool_names(send(LIST, True))
 
 
-def probe(conn, project, ref, approve):
+def probe(conn, project, ref, approve, project_token=None):
     if approve is not True:
         raise ValueError("discovery requires --approve-listing")
-    item = next((x for x in registry.inspect(conn, project)["entries"] if x["ref"] == ref), None)
+    item = next((x for x in registry.inspect(conn, project, expected_token=project_token)["entries"] if x["ref"] == ref), None)
     if not item or item["kind"] != "mcp" or item["status"] != "enabled":
         raise ValueError("pin and enable a reviewed project profile first")
     try:
@@ -134,9 +134,11 @@ def probe(conn, project, ref, approve):
     except (OSError, http.client.HTTPException, subprocess.SubprocessError) as exc:
         raise ValueError("MCP discovery failed; no tool call or successful observation recorded") from exc
     with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        registry._project(conn, project, project_token)
         cur = conn.execute("""UPDATE registry_pins SET listed_at=?, tools=?
-            WHERE project_id=? AND ref=? AND enabled=1 AND revision=?""",
-                           (core.now(), json.dumps(names), project, ref, item["revision"]))
+            WHERE project_id=? AND project_token=? AND ref=? AND enabled=1 AND revision=?""",
+                           (core.now(), json.dumps(names), project, project_token, ref, item["revision"]))
         if cur.rowcount != 1:
             raise ValueError("profile changed during discovery; result discarded")
     return {"tool_names": names, "observation": "initialize + tools/list", "tool_executed": False}

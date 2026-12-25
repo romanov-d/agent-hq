@@ -4,19 +4,19 @@ Agent HQ stores a registry per **explicitly selected registered project** in its
 
 ## Operator quickstart
 
-Use a project slug or ID from `agent-hq p ls`. The policy fingerprint binds the requested scopes, license, version, name and content hash; changing those invalidates the old pin. The commands below assume a previously registered project named `example`. `registry inspect` shows the exact version, SHA-256, license, instructions, scope and current status. Review them before copying the two values.
+Use a project slug or ID from `agent-hq p ls`. The policy fingerprint binds the requested scopes, license, version, name and content hash; changing those invalidates the old pin. The commands below assume a previously registered project named `example`. `registry inspect` shows the exact version, SHA-256, license, instructions, scope and current status. Review them before copying the three values (version, policy fingerprint and project token).
 
 ```sh
 agent-hq -p example registry list
 agent-hq -p example registry inspect skill:backend-contract
-agent-hq -p example registry pin skill:backend-contract --version VERSION --sha256 HASH
-agent-hq -p example registry enable skill:backend-contract --version VERSION --sha256 HASH
+agent-hq -p example registry pin skill:backend-contract --version VERSION --sha256 HASH --project-token TOKEN
+agent-hq -p example registry enable skill:backend-contract --version VERSION --sha256 HASH --project-token TOKEN
 agent-hq -p example registry context
-agent-hq -p example registry disable skill:backend-contract --version VERSION --sha256 HASH
-agent-hq -p example registry uninstall skill:backend-contract --version VERSION --sha256 HASH
+agent-hq -p example registry disable skill:backend-contract --version VERSION --sha256 HASH --project-token TOKEN
+agent-hq -p example registry uninstall skill:backend-contract --version VERSION --sha256 HASH --project-token TOKEN
 ```
 
-`context` exports the actual instructions of enabled, digest-matching skills only. A CLI consumer can use this JSON as reviewed context. Agent HQ does **not** silently install instructions in any provider, launch a model, or claim a provider read them. New or changed versions must be pinned explicitly; a replaced pin starts disabled. A content digest detects drift; it does not authenticate the publisher. In the dashboard open **Skills → Project workflow pins** or **Access → Project MCP profiles**, select a project, inspect an item, then confirm a change. The display is scoped to the named project.
+`context` exports the actual instructions of enabled, digest-matching skills only. A CLI consumer can use this JSON as reviewed context. Agent HQ does **not** silently install instructions in any provider, launch a model, or claim a provider read them. New or changed versions must be pinned explicitly; a replaced pin starts disabled. A content digest detects drift; it does not authenticate the publisher. In the dashboard open **Skills → Project workflow pins** or **Access → Project MCP profiles**, select a project, inspect an item, then confirm a change. The display is scoped to the named project. Project identity is carried into the database transaction so a stale review cannot configure a replacement row, even if its ID and slug are reused. Rebinding a project to another path invalidates the effective pins until explicitly reviewed again. The token is an identity marker, not a credential.
 
 ## Manual MCP discovery
 
@@ -24,9 +24,9 @@ Two reviewed profiles are included. `mcp:agent-hq` points at this checkout's fix
 
 ```sh
 agent-hq -p example registry inspect mcp:loopback-http
-agent-hq -p example registry pin mcp:loopback-http --version VERSION --sha256 HASH --endpoint http://127.0.0.1:8765/mcp
-agent-hq -p example registry enable mcp:loopback-http --version VERSION --sha256 HASH
-agent-hq -p example registry probe mcp:loopback-http --approve-listing
+agent-hq -p example registry pin mcp:loopback-http --version VERSION --sha256 HASH --project-token TOKEN --endpoint http://127.0.0.1:8765/mcp
+agent-hq -p example registry enable mcp:loopback-http --version VERSION --sha256 HASH --project-token TOKEN
+agent-hq -p example registry probe mcp:loopback-http --project-token TOKEN --approve-listing
 ```
 
 The operator-only CLI negotiates MCP, sends the initialized notification and requests `tools/list`. It persists only validated tool names and the successful observation time. No tool is invoked. Name lists can be stale and do not certify permissions, safety or server liveness. Disable/remove clears the profile's list. The local HTTP probe handles one bounded JSON page of protocol 2025-03-26. Remote endpoints, auth, SSE and pagination are deliberately unsupported; no redirects are followed. See the [MCP transport specification](https://modelcontextprotocol.io/specification/2025-03-26/basic/transports). Existing optional browser MCP packages have a [separate opt-in smoke test](toolchain-mcp.md); a package pin or executable on PATH is not a successful handshake.

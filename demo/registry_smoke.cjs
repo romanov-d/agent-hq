@@ -1,6 +1,6 @@
 // Operator-run local proof. Requires existing Playwright and local browser binaries.
 const {chromium,webkit} = require(process.env.AGENTHQ_PLAYWRIGHT || 'playwright');
-const {spawn} = require('node:child_process');
+const {spawn, spawnSync} = require('node:child_process');
 const {once} = require('node:events');
 const {mkdtemp, mkdir, rm} = require('node:fs/promises');
 const {tmpdir} = require('node:os');
@@ -71,8 +71,33 @@ s.serve_forever()`;
       await mcp.locator('[data-r-address]').fill('https://invalid.example/mcp');
       await mcp.locator('[data-r-op=pin]').click();await mcp.locator('[data-r-confirm]').click();
       await mcp.getByText(/expected http:/).waitFor();
+      // A stale review that survives a project delete/re-create must not pin the replacement.
+      await page.goto(origin+'/#skills');
+      await area.locator('[data-r-project]').selectOption('1');
+      await area.locator('[data-r-item]').selectOption('skill:backend-contract');
+      await area.locator('[data-r-op=pin]').click();
+      const replace=spawnSync(process.env.PYTHON || 'python3',['-B','-c',`from agenthq import core
+c=core.connect()
+core.forget_project(c,1)
+c.execute("INSERT INTO projects(id,name,slug) VALUES(1,'Fixture Alpha','fixture-1')")
+c.commit();c.close()`],{cwd:resolve(__dirname,'..'),env:{PATH:process.env.PATH,HOME:home,AGENTHQ_DB:join(home,'fixture.db')}});
+      assert.equal(replace.status,0,String(replace.stderr));
+      await area.locator('[data-r-confirm]').click();
+      await area.getByText(/project identity changed/).waitFor();
+      await page.reload();
+      assert.equal(await area.locator('[data-r-project]').inputValue(),'');
+      await page.goto(origin+'/#tasks');
+      await page.locator('#workspace-task-project').selectOption('2');
+      await page.goto(origin+'/#skills');
+      await area.locator('[data-r-op=pin]').waitFor();
+      assert.equal(await area.locator('[data-r-project]').inputValue(),'2');
+      assert.equal(await area.locator('[data-r-project]').isDisabled(),true);
+      await page.goto(origin+'/#access');
+      await mcp.locator('[data-r-op=pin]').waitFor();
+      assert.equal(await mcp.locator('[data-r-project]').inputValue(),'2');
+      assert.equal(await mcp.locator('[data-r-project]').isDisabled(),true);
       assert.deepEqual(faults,[]);
-      console.log(name,theme,width,'pin/enable/remove, isolated selection, stale response, canceled MCP profile, no overflow/error: PASS');
+      console.log(name,theme,width,'pin/enable/remove, isolated selection, stale response, canceled MCP profile, recycled project rejected, selected scope carried Skills→Access, no overflow/error: PASS');
       await browser.close();browser=null;
     }
   }finally{if(browser)await browser.close();if(srv&&srv.exitCode===null){srv.kill();await once(srv,'exit')}await rm(home,{recursive:true,force:true});}

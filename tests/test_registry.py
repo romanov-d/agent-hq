@@ -35,7 +35,8 @@ class RegistryTests(unittest.TestCase):
 
     def set(self, op, ref=SKILL, pid=1, address="", **kw):
         row = self.item(ref, pid)
-        return registry.change(self.conn, pid, ref, op, row["version"], row["sha256"], address, **kw)
+        return registry.change(self.conn, pid, ref, op, row["version"], row["sha256"], address,
+                               project_token=row["project_token"], **kw)
 
     def cli(self, *args, good=True):
         env = {"HOME": self.temp.name, "AGENTHQ_DB": self.db, "PATH": os.defpath,
@@ -92,7 +93,7 @@ class RegistryTests(unittest.TestCase):
             self.assertNotEqual(self.item()["sha256"], row["sha256"])
         for rev,digest in [("2.0.0",row["sha256"]),("1.0.0","0"*64)]:
             with self.assertRaises(ValueError):
-                registry.change(self.conn,1,SKILL,"pin",rev,digest)
+                registry.change(self.conn,1,SKILL,"pin",rev,digest, project_token=row["project_token"])
         self.set("pin", expected_revision=None)
         with self.assertRaises(ValueError):
             self.set("enable", expected_revision=None)
@@ -110,7 +111,7 @@ class RegistryTests(unittest.TestCase):
                 registry.inspect(self.conn, pid)
         for ref2 in ("shell:any", "mcp:unknown", "skill:../../file"):
             with self.assertRaises(ValueError):
-                registry.change(self.conn,1,ref2,"enable","1.0.0","0"*64)
+                registry.change(self.conn,1,ref2,"enable","1.0.0","0"*64, project_token=registry._project(self.conn,1))
         with self.assertRaises(ValueError):
             server._apply_action(self.conn, {"action":"registry_inspect", "project_id":1, "command":"ignored"})
         with self.assertRaises(ValueError):
@@ -123,13 +124,13 @@ class RegistryTests(unittest.TestCase):
     def test_stdio_requires_consent_and_real_listing_never_executes(self):
         ref = "mcp:agent-hq"
         with self.assertRaises(ValueError):
-            registry_probe.probe(self.conn, 1, ref, True)
+            registry_probe.probe(self.conn, 1, ref, True, registry._project(self.conn,1))
         self.set("pin", ref); self.set("enable", ref)
         with self.assertRaises(ValueError):
-            registry_probe.probe(self.conn, 1, ref, False)
+            registry_probe.probe(self.conn, 1, ref, False, registry._project(self.conn,1))
         with self.assertRaises(ValueError):
             registry_probe._stdio("0" * 64)
-        result = registry_probe.probe(self.conn, 1, ref, True)
+        result = registry_probe.probe(self.conn, 1, ref, True, registry._project(self.conn,1))
         self.assertIn("briefing", result["tool_names"])
         self.assertFalse(result["tool_executed"])
         self.assertIsNotNone(self.item(ref)["listed_at"])
@@ -156,7 +157,7 @@ class RegistryTests(unittest.TestCase):
         thread=threading.Thread(target=httpd.serve_forever,daemon=True);thread.start()
         try:
             self.set("pin", ref, address="http://127.0.0.1:%s/mcp"%httpd.server_port); self.set("enable",ref)
-            out=registry_probe.probe(self.conn,1,ref,True)
+            out=registry_probe.probe(self.conn,1,ref,True, registry._project(self.conn,1))
             self.assertEqual(out["tool_names"],["fixture_list"])
             self.assertEqual(seen,[("initialize",None),("notifications/initialized","synthetic-session"),("tools/list","synthetic-session")])
             self.assertNotIn("private description", str(self.item(ref)))
@@ -176,7 +177,7 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(self.cli(*a,"context"),[])
         row = self.cli(*a,"inspect",SKILL)
         self.assertIn("request B finish before A", row["instructions"])
-        opts = ("--version",row["version"],"--sha256",row["sha256"])
+        opts = ("--version",row["version"],"--sha256",row["sha256"],"--project-token",row["project_token"])
         self.cli(*a,"pin",SKILL,*opts);self.cli(*a,"enable",SKILL,*opts)
         self.assertEqual([x["ref"] for x in self.cli(*a,"context")],[SKILL])
         self.assertEqual(self.cli("-p","demo-b","registry","context"),[])
@@ -192,7 +193,7 @@ class RegistryTests(unittest.TestCase):
             self.set("disable",ref);self.set("enable",ref)
             return ["fixture"]
         with mock.patch.object(registry_probe,"_stdio",side_effect=racing), self.assertRaises(ValueError):
-            registry_probe.probe(self.conn,1,ref,True)
+            registry_probe.probe(self.conn,1,ref,True, registry._project(self.conn,1))
         self.assertIsNone(self.item(ref)["listed_at"])
 
     def test_registry_core_has_no_process_or_transport_dependency(self):
@@ -200,3 +201,52 @@ class RegistryTests(unittest.TestCase):
         imported={a.name.split(".")[0] for n in ast.walk(module) if isinstance(n,ast.Import) for a in n.names}
         self.assertFalse(imported & {"socket","http","subprocess","requests","urllib3"})
         self.assertNotIn("registry_probe", (ROOT/"agenthq/registry.py").read_text())
+
+    def replace_project(self):
+        old = registry._project(self.conn, 1)
+        core.forget_project(self.conn, 1)
+        self.conn.execute("INSERT INTO projects(id,name,slug) VALUES(1,'demo-a','demo-a')")
+        self.conn.commit()
+        self.assertNotEqual(old, registry._project(self.conn, 1))
+
+    def test_project_id_slug_reuse_cannot_replay_inspection_or_pin(self):
+        row = self.item()
+        old_token = row["project_token"]
+        payload = {"action":"registry_change", "project_id":1, "project_token":old_token,
+                   "ref":SKILL, "operation":"pin", "version":row["version"], "sha256":row["sha256"],
+                   "endpoint":"", "expected_revision":None}
+        self.replace_project()
+        with self.assertRaisesRegex(ValueError, "identity changed"):
+            server._apply_action(self.conn, dict(payload))
+        with self.assertRaisesRegex(ValueError, "identity changed"):
+            server._apply_action(self.conn, {"action":"registry_inspect", "project_id":1, "project_token":old_token})
+        with self.assertRaises(ValueError):
+            registry.change(self.conn,1,SKILL,"pin",row["version"],row["sha256"])
+        self.assertIn(b"identity changed", self.cli("-p","demo-a","registry","pin",SKILL,"--version",
+                      row["version"],"--sha256",row["sha256"],"--project-token",old_token,good=False))
+        self.assertEqual(self.item()["status"],"not pinned")
+
+    def test_project_replaced_between_validation_and_sql_transaction(self):
+        row = self.item()
+        real_catalog = registry.catalog
+        def racing_catalog(*a, **kw):
+            self.replace_project()
+            return real_catalog(*a, **kw)
+        with mock.patch.object(registry,"catalog",side_effect=racing_catalog):
+            with self.assertRaisesRegex(ValueError,"identity changed"):
+                registry.change(self.conn,1,SKILL,"pin",row["version"],row["sha256"],
+                                project_token=row["project_token"])
+        self.assertEqual(self.item()["status"],"not pinned")
+
+    def test_project_path_rebind_invalidates_enabled_pins(self):
+        self.set("pin"); self.set("enable")
+        original = self.item()
+        self.conn.execute("UPDATE projects SET path='/fictional/rebound' WHERE id=1")
+        self.conn.commit()
+        self.assertNotEqual(self.item()["project_token"], original["project_token"])
+        self.assertEqual(self.item()["status"],"not pinned")
+        with self.assertRaisesRegex(ValueError,"identity changed"):
+            registry.change(self.conn,1,SKILL,"disable",original["version"],original["sha256"],
+                            project_token=original["project_token"])
+        self.set("pin")
+        self.assertEqual(self.item()["status"],"disabled")

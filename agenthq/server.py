@@ -100,9 +100,9 @@ def _apply_action(conn, a):
         from agenthq import registry
         if act == "registry_change":
             return registry.for_dashboard(conn, a)
-        if set(a) != {"action", "project_id"}:
+        if set(a) != {"action", "project_id", "project_token"}:
             raise ValueError("unexpected registry fields")
-        return registry.inspect(conn, a["project_id"])
+        return registry.inspect(conn, a["project_id"], expected_token=a["project_token"])
     if act == "mission_requeue":
         if (set(a) not in ({"action", "task_id"}, {"action", "task_id", "attempt_id"})
                 or ("attempt_id" in a and (type(a["attempt_id"]) is not int or not 0 < a["attempt_id"] < 2**63))
