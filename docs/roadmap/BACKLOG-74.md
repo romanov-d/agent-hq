@@ -22,26 +22,26 @@
 
 | ID | Функция | Размер | Как проверяем, что работает | Владелец | Статус |
 |---|---|---|---|---|---|
-| 01 | Quickstart и диагностика окружения без учетной записи | S | clean install, offline demo, отсутствующий Git/provider объясняется; ничего молча не скачивается | A | WORKING |
+| 01 | Quickstart и диагностика окружения без учетной записи | S | clean install, offline demo, отсутствующий Git/provider объясняется; ничего молча не скачивается | A | READY_FOR_REVIEW |
 | 02 | Project picker / import локального Git с явным выбором корня | S | 2 репо, контекст не перепутан; нет сканирования личной папки | A | WORKING |
 | 03 | Проекты, избранное, поиск, фильтры, recent, горячие клавиши | S | keyboard navigation, сохранение состояния, deep links, mobile widths | A | WORKING |
-| 04 | Attention inbox: зависшие, просроченные, awaiting approval, proof failed | S | реальные expired leases и waiting states; никакого ложного green | B | WORKING |
+| 04 | Attention inbox: зависшие, просроченные, awaiting approval, proof failed | S | реальные expired leases и waiting states; никакого ложного green | B | READY_FOR_REVIEW |
 | 05 | Прогресс по verified, а не по сообщениям агента | S | смена commit инвалидирует proof; retries не удваивают completed | B | WORKING |
-| 06 | Автоматическое обновление статуса, health ping, timestamp последнего события | M | worker kill и disconnect показываются отдельно от действующей аренды | C | WORKING |
-| 07 | Детальный run/cancel/handoff inspector | M | отменяется только owned attempt PID/handle; чужие процессы не трогаем | C | WORKING |
-| 08 | Timeline фактических событий и журнал (без raw secret/prompt logging) | M | реальный start→checkpoint→failure→retry, экспорт с redaction | C | WORKING |
+| 06 | Автоматическое обновление статуса, health ping, timestamp последнего события | M | worker kill и disconnect показываются отдельно от действующей аренды | C | READY_FOR_REVIEW |
+| 07 | Детальный run/cancel/handoff inspector | M | отменяется только owned attempt PID/handle; чужие процессы не трогаем | C | READY_FOR_REVIEW |
+| 08 | Timeline фактических событий и журнал (без raw secret/prompt logging) | M | реальный start→checkpoint→failure→retry, экспорт с redaction | C | READY_FOR_REVIEW |
 | 09 | Project task board с due/priority/tags/assign/review, drag-drop (расширить) | S/M | изменения реально в SQLite, optimistic concurrency, два агента не захватывают одну задачу | B | WORKING |
-| 10 | Сессии: поиск, группировка workstream, archive/import/export | M | состояние после рестарта, идентификаторы provider не смешаны | B | WORKING |
-| 11 | Repository Readiness: nine-category проверка build/test/docs/env/security | M | missing command=unknown; доказательство по SHA и список конкретных исправлений, не придуманный score | D | WORKING |
+| 10 | Сессии: поиск, группировка workstream, archive/import/export | M | состояние после рестарта, идентификаторы provider не смешаны | B | READY_FOR_REVIEW |
+| 11 | Repository Readiness: nine-category проверка build/test/docs/env/security | M | missing command=unknown; доказательство по SHA и список конкретных исправлений, не придуманный score | D | READY_FOR_REVIEW |
 | 12 | Универсальный Evidence Gate и Review Packet | M | manifest exact SHA, proof result, inputs, tool versions/hash, у red/incomplete не получается green | D | WORKING |
 | 13 | Импорт реальных отчетов Security/Visual/Crash в конкретную миссию | M | schema/digest, неправильный SHA отвергнут, fixture не выдается за live | D | WORKING |
-| 14 | Экспорт proof bundle в JSON/Markdown/HTML для CI, PR и ревью | M | повторная проверка на чистом checkout, redacted artifacts | D | WORKING |
-| 15 | Локальный diff viewer: файлы, additions/deletions, hunks и blob SHA | M | проверяем точный base/head, stale comments не переносятся молча | D | WORKING |
+| 14 | Экспорт proof bundle в JSON/Markdown/HTML для CI, PR и ревью | M | повторная проверка на чистом checkout, redacted artifacts | D | READY_FOR_REVIEW |
+| 15 | Локальный diff viewer: файлы, additions/deletions, hunks и blob SHA | M | проверяем точный base/head, stale comments не переносятся молча | D | READY_FOR_REVIEW |
 | 16 | Skills Registry: inspect, enable/disable, pin version, permissions, uninstall | M | no install scripts, явный список прав/версий и лицензии | E | WORKING |
-| 17 | Пакет полезных preinstalled skills (design, frontend, backend, QA, security, architecture, docs, performance) | M | workflows с acceptance, примеры реальных запусков; skills не обещают магию | E | WORKING |
+| 17 | Пакет полезных preinstalled skills (design, frontend, backend, QA, security, architecture, docs, performance) | M | workflows с acceptance, примеры реальных запусков; skills не обещают магию | E | READY_FOR_REVIEW |
 | 18 | MCP registry: ручное подключение, local/HTTP, scope/readiness, tool catalog | M | handshake и разрешения не путаются с реальным tool execution; untrusted MCP off по умолчанию | E | WORKING |
-| 19 | Policy dry-run: allow/ask/deny по argv/cwd/path/tool/action, deny wins | M | symlink/путь вовне/обход/подмена плана fail closed; это policy, не OS sandbox | F | WORKING |
-| 20 | Local backup/export/reset sandbox и понятное пустое состояние | S | backup restore/DB migration без утери задач и без секретов | A | WORKING |
+| 19 | Policy dry-run: allow/ask/deny по argv/cwd/path/tool/action, deny wins | M | symlink/путь вовне/обход/подмена плана fail closed; это policy, не OS sandbox | F | READY_FOR_REVIEW |
+| 20 | Local backup/export/reset sandbox и понятное пустое состояние | S | backup restore/DB migration без утери задач и без секретов | A | READY_FOR_REVIEW |
 
 ### P1. Полноценное агентное рабочее пространство (23 задачи)
 
@@ -138,3 +138,11 @@
 | UX-18 | Экосистема расширений, skills store, visual workspace | 61–74 | TBD | version/license/capability permission manifest, явная установка, inspect/revoke, no arbitrary execution | PLANNED |
 
 Порядок обязательной общей визуальной приемки: import A и B → переключение/переход по ссылке → реальная задача и попытка → блокировка или failed evidence → repair на новом SHA → proof → scoped tools → policy/backup. Никаких скриншотов конкурентов в продукте; источники остаются в DESIGN-AUDIT.md.
+
+### Интеграционные найденные дефекты
+
+- P1/P0-09: cross-project move подзадачи/журнала и циклы. Исправление A интегрировано, 3 независимых теста.
+- P1/P0-02/03/16/18: повторное использование проекта после удаления, stale picker/registry. A/E добавляют неизменяемую identity с защитой stale mutations.
+- P1/P0-05/12/13: наблюдавшийся finding не должен исчезнуть при неполном покрытии; historical proof не должен выглядеть как current. D исправляет.
+
+Общая сборка содержит 20/20 реализаций. READY_FOR_REVIEW — не VERIFIED; окончательный статус после общей приемки на pinned commit.
