@@ -15,7 +15,7 @@ import threading
 import time
 import http.client
 import webbrowser
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer as _ThreadingHTTPServer
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
 from agenthq import core, dashboard_catalog, workbench  # noqa: E402
@@ -68,6 +68,12 @@ DASHBOARD_ASSETS = {
     "/assets/brand.svg": ("brand.svg", "image/svg+xml; charset=utf-8"),
 }
 PORT = int(os.environ.get("AGENTHQ_PORT", 7788))
+
+
+class ThreadingHTTPServer(_ThreadingHTTPServer):
+    # Older Python defaults queue just five connections. Allow parallel
+    # dashboard tabs to request their local assets without losing connections.
+    request_queue_size = max(128, _ThreadingHTTPServer.request_queue_size)
 
 
 def dashboard_missions(conn):
