@@ -1,0 +1,17 @@
+.runtime-head{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:16px}.runtime-head>div{display:grid;gap:6px;min-width:0;width:min(320px,100%)}.runtime-head label{font-size:12px;color:var(--ink-3)}.runtime-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:10px}.runtime-block{padding:16px;background:var(--panel);border-radius:8px;margin-bottom:10px;min-width:0}.runtime-block h2{font-size:14px;margin:0 0 10px}.runtime-block dl{margin:0;display:grid;gap:7px}.runtime-block dl div{display:flex;justify-content:space-between;gap:10px}.runtime-block dt{color:var(--ink-3)}.runtime-block dd{margin:0;font-weight:600}.runtime-scroll{overflow:auto;max-width:100%}.runtime-scroll table{min-width:460px;width:100%;border-collapse:collapse}.runtime-scroll td,.runtime-scroll th{padding:8px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap;font-size:12px}.runtime-state{background:var(--panel-2);border-radius:4px;padding:4px 8px}.runtime-limit{background:var(--panel-2)}.runtime-limit p{margin:6px 0}@media(max-width:600px){.runtime-grid{grid-template-columns:1fr}.runtime-head>div{width:100%}.runtime-block{padding:13px}}
+
+/* Five summary cards: balanced last row at tablet, 3+2 in medium desktop,
+   and a compact continuous row when the full-width dashboard accommodates it. */
+.runtime-grid>.runtime-block{margin-bottom:0}
+.runtime-grid>.runtime-block:last-child{grid-column:1/-1}
+@media(min-width:1001px){
+ .runtime-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
+ .runtime-grid>.runtime-block{grid-column:span 2}
+ .runtime-grid>.runtime-block:nth-last-child(-n+2){grid-column:span 3}
+}
+@media(min-width:1400px){
+ .runtime-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
+ .runtime-grid>.runtime-block:nth-child(n){grid-column:span 1}
+}
+
+.runtime-table-hint{display:none;font-size:12px;margin:6px 0}.runtime-scroll:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}@media(max-width:600px){.runtime-table-hint{display:block}}

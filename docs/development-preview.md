@@ -1,6 +1,6 @@
-# Development preview
+# Browser workspace gallery
 
-These screenshots were captured from the actual unreleased redesigned workspace on December 25, 2026. They use fictional sample records. The code for this preview has not been published in v0.6.0; controls and details may change. The public version is separately documented in [the release dashboard guide](dashboard.md). No live model or account data was used. The capture verified 27 UI conditions; it is not a full integration/production test.
+Captured on December 25, 2026 using fictional projects. Some controls have changed since these screenshots were taken. See the [dashboard guide](dashboard.md) for setup.
 
 ## Overview (dark)
 

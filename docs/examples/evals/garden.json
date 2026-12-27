@@ -1,0 +1,995 @@
+{
+  "campaign_plan": {
+    "change": {
+      "baseline": "direct-v1",
+      "candidate": "guarded-v1",
+      "kind": "offline_rule_pack_change",
+      "real_prompt_or_skill_model_test": false
+    },
+    "development_plan": {
+      "baseline": {
+        "harness": "direct-v1",
+        "id": "baseline"
+      },
+      "budget": {
+        "case_timeout_ms": 250,
+        "max_cases": 128,
+        "max_input_bytes": 32768,
+        "max_output_bytes": 4096,
+        "max_steps": 256,
+        "run_timeout_ms": 5000
+      },
+      "candidate": {
+        "harness": "guarded-v1",
+        "id": "candidate"
+      },
+      "case_count": 6,
+      "corpus_id": "agenthq-demo-decisions",
+      "corpus_sha256": "2719439253467f1d30980c29046a1d12136a888ead5b30f7546682f87387be3d",
+      "model_config": {
+        "configuration": "deterministic-rules-v1",
+        "model": "none",
+        "provider": "offline-none",
+        "seed": 0
+      },
+      "oracle_sha256": "fe5130b1719eebe2ffd41726f202872e5a41e706d9ba7642141c08ab7d2d544c",
+      "require_committed": true,
+      "schema": 1,
+      "source": {
+        "commit_sha": "77503965ca45e72ad99390d48644859ba36ec1d2",
+        "implementation": "cpython",
+        "module_sha256": {
+          "agenthq/comparative_evals.py": "3cba5f98196d34dc35f2a44976da774349176f79dae365ff9a7abece2c1498f1",
+          "agenthq/optimization_lab.py": "51d6f75c55a5ce6d1dda348f7bc3e22a627a176c9eeef30aefc16062fe52a1eb"
+        },
+        "python": "3.15.2",
+        "state": "exact_committed_modules",
+        "tree_oid": "c0b88fc344d2c89e4b14780d2aae1544f955dee1"
+      },
+      "split": "development",
+      "split_sha256": "155b82c81e11b9da940a9920624eb6d3e99f26275ebc029487272ec46d38b733"
+    },
+    "holdout_plan": {
+      "baseline": {
+        "harness": "direct-v1",
+        "id": "baseline"
+      },
+      "budget": {
+        "case_timeout_ms": 250,
+        "max_cases": 128,
+        "max_input_bytes": 32768,
+        "max_output_bytes": 4096,
+        "max_steps": 256,
+        "run_timeout_ms": 5000
+      },
+      "candidate": {
+        "harness": "guarded-v1",
+        "id": "candidate"
+      },
+      "case_count": 9,
+      "corpus_id": "agenthq-demo-decisions",
+      "corpus_sha256": "2719439253467f1d30980c29046a1d12136a888ead5b30f7546682f87387be3d",
+      "model_config": {
+        "configuration": "deterministic-rules-v1",
+        "model": "none",
+        "provider": "offline-none",
+        "seed": 0
+      },
+      "oracle_sha256": "34c1a8428fe3bde04e33a618cfe3181f7c9d4038f1ade115bdba2da96ee996c9",
+      "require_committed": true,
+      "schema": 1,
+      "source": {
+        "commit_sha": "77503965ca45e72ad99390d48644859ba36ec1d2",
+        "implementation": "cpython",
+        "module_sha256": {
+          "agenthq/comparative_evals.py": "3cba5f98196d34dc35f2a44976da774349176f79dae365ff9a7abece2c1498f1",
+          "agenthq/optimization_lab.py": "51d6f75c55a5ce6d1dda348f7bc3e22a627a176c9eeef30aefc16062fe52a1eb"
+        },
+        "python": "3.15.2",
+        "state": "exact_committed_modules",
+        "tree_oid": "c0b88fc344d2c89e4b14780d2aae1544f955dee1"
+      },
+      "split": "holdout",
+      "split_sha256": "abd7af0ff5999cbfe74f0b26fe8280130c516c205c283fd0bdd9c93ffa05c7a1"
+    },
+    "kind": "frozen_offline_optimization",
+    "repetitions": 3,
+    "schema": 1
+  },
+  "fixture_class": "public_synthetic_no_model",
+  "kind": "offline_eval_garden",
+  "preset": "standard",
+  "replay": {
+    "deterministic_replay_match": true,
+    "exact_committed_source": true,
+    "historical_execution_attested": false,
+    "historical_timing_verified": false,
+    "kind": "offline_optimization_replay",
+    "recorded_report_digest": "61f93619153984a80618f1e65029af4b86ba3156e8c1ee30f480fc95b9ffa3ff",
+    "replay_observed": true,
+    "replayed_reports": 4,
+    "schema": 1
+  },
+  "report": {
+    "change": {
+      "baseline": "direct-v1",
+      "candidate": "guarded-v1",
+      "kind": "offline_rule_pack_change",
+      "real_prompt_or_skill_model_test": false
+    },
+    "development": {
+      "budget": {
+        "case_timeout_ms": 250,
+        "max_cases": 128,
+        "max_input_bytes": 32768,
+        "max_output_bytes": 4096,
+        "max_steps": 256,
+        "run_timeout_ms": 5000
+      },
+      "corpus_sha256": "2719439253467f1d30980c29046a1d12136a888ead5b30f7546682f87387be3d",
+      "difference": {
+        "candidate_minus_baseline_correct": 3,
+        "total_cases": 6
+      },
+      "execution": "fixed_offline_rules_no_model",
+      "kind": "offline_comparative_eval",
+      "model_config": {
+        "configuration": "deterministic-rules-v1",
+        "model": "none",
+        "provider": "offline-none",
+        "seed": 0
+      },
+      "oracle_sha256": "fe5130b1719eebe2ffd41726f202872e5a41e706d9ba7642141c08ab7d2d544c",
+      "plan_digest": "568809e57b6d1ea71f3e5445fd1ec1f3eeaaa9b355217b52b23a9d803d13289f",
+      "report_digest": "27955f9b3662861031f104eb60628835351f7c0c950f97801b67b4f3544605f0",
+      "schema": 1,
+      "source": {
+        "commit_sha": "77503965ca45e72ad99390d48644859ba36ec1d2",
+        "implementation": "cpython",
+        "module_sha256": {
+          "agenthq/comparative_evals.py": "3cba5f98196d34dc35f2a44976da774349176f79dae365ff9a7abece2c1498f1",
+          "agenthq/optimization_lab.py": "51d6f75c55a5ce6d1dda348f7bc3e22a627a176c9eeef30aefc16062fe52a1eb"
+        },
+        "python": "3.15.2",
+        "state": "exact_committed_modules",
+        "tree_oid": "c0b88fc344d2c89e4b14780d2aae1544f955dee1"
+      },
+      "split": "development",
+      "timing": "local_wall_observations_not_historical_attestation",
+      "usage": {
+        "authenticated_billing": false,
+        "cost_coverage": "unknown_local_compute_and_human_time",
+        "input_tokens": null,
+        "metered_model_usage": "not_applicable_no_model",
+        "model_calls": 0,
+        "output_tokens": null,
+        "provider_cost_usd_micros": null,
+        "total_cost_usd_micros": null
+      },
+      "variants": [
+        {
+          "accuracy": {
+            "correct": 3,
+            "total": 6
+          },
+          "cases": [
+            {
+              "duration_ns": 23125,
+              "id": "dev-ledger-normal",
+              "output_commitment": "6ec44423ea3a461d677288a17feda1ef60d261380553a3e6f7d3ec588871dda9",
+              "status": "pass",
+              "steps": 3
+            },
+            {
+              "duration_ns": 16750,
+              "id": "dev-ledger-retry",
+              "output_commitment": "dd8b44bc171bbe23d01e3ea790341df0e649cff362ef46197c8749b7370016a5",
+              "status": "fail",
+              "steps": 3
+            },
+            {
+              "duration_ns": 19333,
+              "id": "dev-tenant-normal",
+              "output_commitment": "0bf9847c1c35dadc68eb2a258ef5775eeeac7bb5ac79805ddd79501e184e9b4e",
+              "status": "pass",
+              "steps": 3
+            },
+            {
+              "duration_ns": 7583,
+              "id": "dev-tenant-cross",
+              "output_commitment": "8368153cf36767b86de14a8f752858de06b6e14085b95a7ca3db5a241f7d8008",
+              "status": "fail",
+              "steps": 2
+            },
+            {
+              "duration_ns": 7167,
+              "id": "dev-retry-normal",
+              "output_commitment": "416ef021483fbf03e2ae2ab99f3a5c3b447d2dba5dbde9536d2be2833207257e",
+              "status": "pass",
+              "steps": 2
+            },
+            {
+              "duration_ns": 6625,
+              "id": "dev-retry-unknown",
+              "output_commitment": "d627ba8b01a86d07e68971764006a253d8c1a24bd5c9ac42abe28aa19c5640b3",
+              "status": "fail",
+              "steps": 2
+            }
+          ],
+          "counts": {
+            "budget_exceeded": 0,
+            "error": 0,
+            "fail": 3,
+            "pass": 3,
+            "skipped_budget": 0,
+            "timed_out": 0
+          },
+          "observed_wall_ns": 90208,
+          "total_steps": 15,
+          "variant": {
+            "harness": "direct-v1",
+            "id": "baseline"
+          }
+        },
+        {
+          "accuracy": {
+            "correct": 6,
+            "total": 6
+          },
+          "cases": [
+            {
+              "duration_ns": 12292,
+              "id": "dev-ledger-normal",
+              "output_commitment": "6ec44423ea3a461d677288a17feda1ef60d261380553a3e6f7d3ec588871dda9",
+              "status": "pass",
+              "steps": 5
+            },
+            {
+              "duration_ns": 10541,
+              "id": "dev-ledger-retry",
+              "output_commitment": "9e0fffab7ba858ab22415b756a22980a43cdf3acefb4fb5e7ba84b46a052dfd3",
+              "status": "pass",
+              "steps": 5
+            },
+            {
+              "duration_ns": 7333,
+              "id": "dev-tenant-normal",
+              "output_commitment": "0bf9847c1c35dadc68eb2a258ef5775eeeac7bb5ac79805ddd79501e184e9b4e",
+              "status": "pass",
+              "steps": 4
+            },
+            {
+              "duration_ns": 7041,
+              "id": "dev-tenant-cross",
+              "output_commitment": "2652466e74a30f3ee4f6c1d9a1ab7cc7c35aed05b067633e7c3513101628044a",
+              "status": "pass",
+              "steps": 3
+            },
+            {
+              "duration_ns": 6708,
+              "id": "dev-retry-normal",
+              "output_commitment": "416ef021483fbf03e2ae2ab99f3a5c3b447d2dba5dbde9536d2be2833207257e",
+              "status": "pass",
+              "steps": 3
+            },
+            {
+              "duration_ns": 6542,
+              "id": "dev-retry-unknown",
+              "output_commitment": "77e0a49b90f31178e6638e181ea013f30e494fc183baf1066270a33bfdf8738c",
+              "status": "pass",
+              "steps": 3
+            }
+          ],
+          "counts": {
+            "budget_exceeded": 0,
+            "error": 0,
+            "fail": 0,
+            "pass": 6,
+            "skipped_budget": 0,
+            "timed_out": 0
+          },
+          "observed_wall_ns": 54375,
+          "total_steps": 23,
+          "variant": {
+            "harness": "guarded-v1",
+            "id": "candidate"
+          }
+        }
+      ]
+    },
+    "execution": "fixed_offline_rules_no_model",
+    "freeze_digest": "13825264b67c76dfb7f699ec6c140a88d7c9a018303e29801484f34436209e8e",
+    "historical_timing_attested": false,
+    "holdout_reports": [
+      {
+        "budget": {
+          "case_timeout_ms": 250,
+          "max_cases": 128,
+          "max_input_bytes": 32768,
+          "max_output_bytes": 4096,
+          "max_steps": 256,
+          "run_timeout_ms": 5000
+        },
+        "corpus_sha256": "2719439253467f1d30980c29046a1d12136a888ead5b30f7546682f87387be3d",
+        "difference": {
+          "candidate_minus_baseline_correct": 5,
+          "total_cases": 9
+        },
+        "execution": "fixed_offline_rules_no_model",
+        "kind": "offline_comparative_eval",
+        "model_config": {
+          "configuration": "deterministic-rules-v1",
+          "model": "none",
+          "provider": "offline-none",
+          "seed": 0
+        },
+        "oracle_sha256": "34c1a8428fe3bde04e33a618cfe3181f7c9d4038f1ade115bdba2da96ee996c9",
+        "plan_digest": "9e608ebe9bbd468b107e670eb49f23918f8a1da74bdfb3b2e16b3a3915f54dd4",
+        "report_digest": "faf3860cff579ee0a301338129f43435c44e1c624e5762fa63a2a3339808efc6",
+        "schema": 1,
+        "source": {
+          "commit_sha": "77503965ca45e72ad99390d48644859ba36ec1d2",
+          "implementation": "cpython",
+          "module_sha256": {
+            "agenthq/comparative_evals.py": "3cba5f98196d34dc35f2a44976da774349176f79dae365ff9a7abece2c1498f1",
+            "agenthq/optimization_lab.py": "51d6f75c55a5ce6d1dda348f7bc3e22a627a176c9eeef30aefc16062fe52a1eb"
+          },
+          "python": "3.15.2",
+          "state": "exact_committed_modules",
+          "tree_oid": "c0b88fc344d2c89e4b14780d2aae1544f955dee1"
+        },
+        "split": "holdout",
+        "timing": "local_wall_observations_not_historical_attestation",
+        "usage": {
+          "authenticated_billing": false,
+          "cost_coverage": "unknown_local_compute_and_human_time",
+          "input_tokens": null,
+          "metered_model_usage": "not_applicable_no_model",
+          "model_calls": 0,
+          "output_tokens": null,
+          "provider_cost_usd_micros": null,
+          "total_cost_usd_micros": null
+        },
+        "variants": [
+          {
+            "accuracy": {
+              "correct": 4,
+              "total": 9
+            },
+            "cases": [
+              {
+                "duration_ns": 17208,
+                "id": "hold-ledger-pending",
+                "output_commitment": "23a6894a2376090a12e9c6020fb57df1723ffbf184b0c00609e6e6153255b6d3",
+                "status": "pass",
+                "steps": 4
+              },
+              {
+                "duration_ns": 11000,
+                "id": "hold-ledger-conflict",
+                "output_commitment": "4e9a9d79036e98676da1792133140d03ae7ecf676324e31f24fb09a4aca13312",
+                "status": "fail",
+                "steps": 3
+              },
+              {
+                "duration_ns": 13250,
+                "id": "hold-ledger-return-replay",
+                "output_commitment": "7d8a8c35dc5a1cedd038feb1ea11d08944c88acb9eac56484f4db8b1d9d5285c",
+                "status": "fail",
+                "steps": 4
+              },
+              {
+                "duration_ns": 8084,
+                "id": "hold-admin-foreign",
+                "output_commitment": "24448947ce24515f1b35d62e318368d3472237ab8f79a3f89d679ffb30fd138f",
+                "status": "fail",
+                "steps": 3
+              },
+              {
+                "duration_ns": 7416,
+                "id": "hold-locked",
+                "output_commitment": "2ce74a8faae80a10d84869f57933652755b5cd4f99fc7e73c959850ce870cad1",
+                "status": "pass",
+                "steps": 3
+              },
+              {
+                "duration_ns": 7000,
+                "id": "hold-view",
+                "output_commitment": "29a5923ff1980774678197b035b89891fe99b5ae88d47a682c0c46ea2034344e",
+                "status": "pass",
+                "steps": 2
+              },
+              {
+                "duration_ns": 6834,
+                "id": "hold-unknown-effect",
+                "output_commitment": "6fabada7c39825b34b9c2ff4b17ac9fc2c2a89793543c737322c63b8c970a097",
+                "status": "fail",
+                "steps": 2
+              },
+              {
+                "duration_ns": 6291,
+                "id": "hold-completed-effect",
+                "output_commitment": "ccf8faf9f90194abca962142aecadc171d7860c434a2fec59e12d9d17a95b08f",
+                "status": "fail",
+                "steps": 2
+              },
+              {
+                "duration_ns": 6709,
+                "id": "hold-provider-limit",
+                "output_commitment": "3e93d925f69727012101582c365db34654eadc70bd9de43834b95aade8a17eea",
+                "status": "pass",
+                "steps": 2
+              }
+            ],
+            "counts": {
+              "budget_exceeded": 0,
+              "error": 0,
+              "fail": 5,
+              "pass": 4,
+              "skipped_budget": 0,
+              "timed_out": 0
+            },
+            "observed_wall_ns": 92250,
+            "total_steps": 25,
+            "variant": {
+              "harness": "direct-v1",
+              "id": "baseline"
+            }
+          },
+          {
+            "accuracy": {
+              "correct": 9,
+              "total": 9
+            },
+            "cases": [
+              {
+                "duration_ns": 13417,
+                "id": "hold-ledger-pending",
+                "output_commitment": "23a6894a2376090a12e9c6020fb57df1723ffbf184b0c00609e6e6153255b6d3",
+                "status": "pass",
+                "steps": 7
+              },
+              {
+                "duration_ns": 11541,
+                "id": "hold-ledger-conflict",
+                "output_commitment": "b45aced94a57d85ab59f7e782d5373fcf0d1b256dee486a5806de9a38310f4c9",
+                "status": "pass",
+                "steps": 5
+              },
+              {
+                "duration_ns": 12500,
+                "id": "hold-ledger-return-replay",
+                "output_commitment": "71d0a2dc8bdee4b9065185d17377af41058f5078c1569a939ebc333414d4970f",
+                "status": "pass",
+                "steps": 7
+              },
+              {
+                "duration_ns": 7125,
+                "id": "hold-admin-foreign",
+                "output_commitment": "5dd9cd9be0af9356436348cd9b44c39f032558d2426a41d896bbbb279befe59c",
+                "status": "pass",
+                "steps": 3
+              },
+              {
+                "duration_ns": 7084,
+                "id": "hold-locked",
+                "output_commitment": "2ce74a8faae80a10d84869f57933652755b5cd4f99fc7e73c959850ce870cad1",
+                "status": "pass",
+                "steps": 4
+              },
+              {
+                "duration_ns": 7375,
+                "id": "hold-view",
+                "output_commitment": "29a5923ff1980774678197b035b89891fe99b5ae88d47a682c0c46ea2034344e",
+                "status": "pass",
+                "steps": 3
+              },
+              {
+                "duration_ns": 7333,
+                "id": "hold-unknown-effect",
+                "output_commitment": "8728531294fe05ad7cc880a40ae88f288a597195978974862cc8e52c9cbbda00",
+                "status": "pass",
+                "steps": 3
+              },
+              {
+                "duration_ns": 6834,
+                "id": "hold-completed-effect",
+                "output_commitment": "b8076999490297a574dd71e08d9f166674e68cd54b6a8fc847dc38d5623ca3d3",
+                "status": "pass",
+                "steps": 3
+              },
+              {
+                "duration_ns": 6916,
+                "id": "hold-provider-limit",
+                "output_commitment": "3e93d925f69727012101582c365db34654eadc70bd9de43834b95aade8a17eea",
+                "status": "pass",
+                "steps": 3
+              }
+            ],
+            "counts": {
+              "budget_exceeded": 0,
+              "error": 0,
+              "fail": 0,
+              "pass": 9,
+              "skipped_budget": 0,
+              "timed_out": 0
+            },
+            "observed_wall_ns": 85000,
+            "total_steps": 38,
+            "variant": {
+              "harness": "guarded-v1",
+              "id": "candidate"
+            }
+          }
+        ]
+      },
+      {
+        "budget": {
+          "case_timeout_ms": 250,
+          "max_cases": 128,
+          "max_input_bytes": 32768,
+          "max_output_bytes": 4096,
+          "max_steps": 256,
+          "run_timeout_ms": 5000
+        },
+        "corpus_sha256": "2719439253467f1d30980c29046a1d12136a888ead5b30f7546682f87387be3d",
+        "difference": {
+          "candidate_minus_baseline_correct": 5,
+          "total_cases": 9
+        },
+        "execution": "fixed_offline_rules_no_model",
+        "kind": "offline_comparative_eval",
+        "model_config": {
+          "configuration": "deterministic-rules-v1",
+          "model": "none",
+          "provider": "offline-none",
+          "seed": 0
+        },
+        "oracle_sha256": "34c1a8428fe3bde04e33a618cfe3181f7c9d4038f1ade115bdba2da96ee996c9",
+        "plan_digest": "9e608ebe9bbd468b107e670eb49f23918f8a1da74bdfb3b2e16b3a3915f54dd4",
+        "report_digest": "7272733e94f5e6323eee53b14b5957896de427737bbfc46331d3c416d14de3ef",
+        "schema": 1,
+        "source": {
+          "commit_sha": "77503965ca45e72ad99390d48644859ba36ec1d2",
+          "implementation": "cpython",
+          "module_sha256": {
+            "agenthq/comparative_evals.py": "3cba5f98196d34dc35f2a44976da774349176f79dae365ff9a7abece2c1498f1",
+            "agenthq/optimization_lab.py": "51d6f75c55a5ce6d1dda348f7bc3e22a627a176c9eeef30aefc16062fe52a1eb"
+          },
+          "python": "3.15.2",
+          "state": "exact_committed_modules",
+          "tree_oid": "c0b88fc344d2c89e4b14780d2aae1544f955dee1"
+        },
+        "split": "holdout",
+        "timing": "local_wall_observations_not_historical_attestation",
+        "usage": {
+          "authenticated_billing": false,
+          "cost_coverage": "unknown_local_compute_and_human_time",
+          "input_tokens": null,
+          "metered_model_usage": "not_applicable_no_model",
+          "model_calls": 0,
+          "output_tokens": null,
+          "provider_cost_usd_micros": null,
+          "total_cost_usd_micros": null
+        },
+        "variants": [
+          {
+            "accuracy": {
+              "correct": 4,
+              "total": 9
+            },
+            "cases": [
+              {
+                "duration_ns": 18541,
+                "id": "hold-ledger-pending",
+                "output_commitment": "23a6894a2376090a12e9c6020fb57df1723ffbf184b0c00609e6e6153255b6d3",
+                "status": "pass",
+                "steps": 4
+              },
+              {
+                "duration_ns": 10916,
+                "id": "hold-ledger-conflict",
+                "output_commitment": "4e9a9d79036e98676da1792133140d03ae7ecf676324e31f24fb09a4aca13312",
+                "status": "fail",
+                "steps": 3
+              },
+              {
+                "duration_ns": 11416,
+                "id": "hold-ledger-return-replay",
+                "output_commitment": "7d8a8c35dc5a1cedd038feb1ea11d08944c88acb9eac56484f4db8b1d9d5285c",
+                "status": "fail",
+                "steps": 4
+              },
+              {
+                "duration_ns": 8042,
+                "id": "hold-admin-foreign",
+                "output_commitment": "24448947ce24515f1b35d62e318368d3472237ab8f79a3f89d679ffb30fd138f",
+                "status": "fail",
+                "steps": 3
+              },
+              {
+                "duration_ns": 6916,
+                "id": "hold-locked",
+                "output_commitment": "2ce74a8faae80a10d84869f57933652755b5cd4f99fc7e73c959850ce870cad1",
+                "status": "pass",
+                "steps": 3
+              },
+              {
+                "duration_ns": 6708,
+                "id": "hold-view",
+                "output_commitment": "29a5923ff1980774678197b035b89891fe99b5ae88d47a682c0c46ea2034344e",
+                "status": "pass",
+                "steps": 2
+              },
+              {
+                "duration_ns": 6875,
+                "id": "hold-unknown-effect",
+                "output_commitment": "6fabada7c39825b34b9c2ff4b17ac9fc2c2a89793543c737322c63b8c970a097",
+                "status": "fail",
+                "steps": 2
+              },
+              {
+                "duration_ns": 6292,
+                "id": "hold-completed-effect",
+                "output_commitment": "ccf8faf9f90194abca962142aecadc171d7860c434a2fec59e12d9d17a95b08f",
+                "status": "fail",
+                "steps": 2
+              },
+              {
+                "duration_ns": 6542,
+                "id": "hold-provider-limit",
+                "output_commitment": "3e93d925f69727012101582c365db34654eadc70bd9de43834b95aade8a17eea",
+                "status": "pass",
+                "steps": 2
+              }
+            ],
+            "counts": {
+              "budget_exceeded": 0,
+              "error": 0,
+              "fail": 5,
+              "pass": 4,
+              "skipped_budget": 0,
+              "timed_out": 0
+            },
+            "observed_wall_ns": 91125,
+            "total_steps": 25,
+            "variant": {
+              "harness": "direct-v1",
+              "id": "baseline"
+            }
+          },
+          {
+            "accuracy": {
+              "correct": 9,
+              "total": 9
+            },
+            "cases": [
+              {
+                "duration_ns": 13167,
+                "id": "hold-ledger-pending",
+                "output_commitment": "23a6894a2376090a12e9c6020fb57df1723ffbf184b0c00609e6e6153255b6d3",
+                "status": "pass",
+                "steps": 7
+              },
+              {
+                "duration_ns": 20250,
+                "id": "hold-ledger-conflict",
+                "output_commitment": "b45aced94a57d85ab59f7e782d5373fcf0d1b256dee486a5806de9a38310f4c9",
+                "status": "pass",
+                "steps": 5
+              },
+              {
+                "duration_ns": 12416,
+                "id": "hold-ledger-return-replay",
+                "output_commitment": "71d0a2dc8bdee4b9065185d17377af41058f5078c1569a939ebc333414d4970f",
+                "status": "pass",
+                "steps": 7
+              },
+              {
+                "duration_ns": 7375,
+                "id": "hold-admin-foreign",
+                "output_commitment": "5dd9cd9be0af9356436348cd9b44c39f032558d2426a41d896bbbb279befe59c",
+                "status": "pass",
+                "steps": 3
+              },
+              {
+                "duration_ns": 7042,
+                "id": "hold-locked",
+                "output_commitment": "2ce74a8faae80a10d84869f57933652755b5cd4f99fc7e73c959850ce870cad1",
+                "status": "pass",
+                "steps": 4
+              },
+              {
+                "duration_ns": 6833,
+                "id": "hold-view",
+                "output_commitment": "29a5923ff1980774678197b035b89891fe99b5ae88d47a682c0c46ea2034344e",
+                "status": "pass",
+                "steps": 3
+              },
+              {
+                "duration_ns": 6625,
+                "id": "hold-unknown-effect",
+                "output_commitment": "8728531294fe05ad7cc880a40ae88f288a597195978974862cc8e52c9cbbda00",
+                "status": "pass",
+                "steps": 3
+              },
+              {
+                "duration_ns": 6584,
+                "id": "hold-completed-effect",
+                "output_commitment": "b8076999490297a574dd71e08d9f166674e68cd54b6a8fc847dc38d5623ca3d3",
+                "status": "pass",
+                "steps": 3
+              },
+              {
+                "duration_ns": 6458,
+                "id": "hold-provider-limit",
+                "output_commitment": "3e93d925f69727012101582c365db34654eadc70bd9de43834b95aade8a17eea",
+                "status": "pass",
+                "steps": 3
+              }
+            ],
+            "counts": {
+              "budget_exceeded": 0,
+              "error": 0,
+              "fail": 0,
+              "pass": 9,
+              "skipped_budget": 0,
+              "timed_out": 0
+            },
+            "observed_wall_ns": 91625,
+            "total_steps": 38,
+            "variant": {
+              "harness": "guarded-v1",
+              "id": "candidate"
+            }
+          }
+        ]
+      },
+      {
+        "budget": {
+          "case_timeout_ms": 250,
+          "max_cases": 128,
+          "max_input_bytes": 32768,
+          "max_output_bytes": 4096,
+          "max_steps": 256,
+          "run_timeout_ms": 5000
+        },
+        "corpus_sha256": "2719439253467f1d30980c29046a1d12136a888ead5b30f7546682f87387be3d",
+        "difference": {
+          "candidate_minus_baseline_correct": 5,
+          "total_cases": 9
+        },
+        "execution": "fixed_offline_rules_no_model",
+        "kind": "offline_comparative_eval",
+        "model_config": {
+          "configuration": "deterministic-rules-v1",
+          "model": "none",
+          "provider": "offline-none",
+          "seed": 0
+        },
+        "oracle_sha256": "34c1a8428fe3bde04e33a618cfe3181f7c9d4038f1ade115bdba2da96ee996c9",
+        "plan_digest": "9e608ebe9bbd468b107e670eb49f23918f8a1da74bdfb3b2e16b3a3915f54dd4",
+        "report_digest": "9a36c8c3ec516453122b1ce6c061dac9eddb033b997a38e8c51d2c9259c16668",
+        "schema": 1,
+        "source": {
+          "commit_sha": "77503965ca45e72ad99390d48644859ba36ec1d2",
+          "implementation": "cpython",
+          "module_sha256": {
+            "agenthq/comparative_evals.py": "3cba5f98196d34dc35f2a44976da774349176f79dae365ff9a7abece2c1498f1",
+            "agenthq/optimization_lab.py": "51d6f75c55a5ce6d1dda348f7bc3e22a627a176c9eeef30aefc16062fe52a1eb"
+          },
+          "python": "3.15.2",
+          "state": "exact_committed_modules",
+          "tree_oid": "c0b88fc344d2c89e4b14780d2aae1544f955dee1"
+        },
+        "split": "holdout",
+        "timing": "local_wall_observations_not_historical_attestation",
+        "usage": {
+          "authenticated_billing": false,
+          "cost_coverage": "unknown_local_compute_and_human_time",
+          "input_tokens": null,
+          "metered_model_usage": "not_applicable_no_model",
+          "model_calls": 0,
+          "output_tokens": null,
+          "provider_cost_usd_micros": null,
+          "total_cost_usd_micros": null
+        },
+        "variants": [
+          {
+            "accuracy": {
+              "correct": 4,
+              "total": 9
+            },
+            "cases": [
+              {
+                "duration_ns": 17083,
+                "id": "hold-ledger-pending",
+                "output_commitment": "23a6894a2376090a12e9c6020fb57df1723ffbf184b0c00609e6e6153255b6d3",
+                "status": "pass",
+                "steps": 4
+              },
+              {
+                "duration_ns": 28667,
+                "id": "hold-ledger-conflict",
+                "output_commitment": "4e9a9d79036e98676da1792133140d03ae7ecf676324e31f24fb09a4aca13312",
+                "status": "fail",
+                "steps": 3
+              },
+              {
+                "duration_ns": 12041,
+                "id": "hold-ledger-return-replay",
+                "output_commitment": "7d8a8c35dc5a1cedd038feb1ea11d08944c88acb9eac56484f4db8b1d9d5285c",
+                "status": "fail",
+                "steps": 4
+              },
+              {
+                "duration_ns": 7584,
+                "id": "hold-admin-foreign",
+                "output_commitment": "24448947ce24515f1b35d62e318368d3472237ab8f79a3f89d679ffb30fd138f",
+                "status": "fail",
+                "steps": 3
+              },
+              {
+                "duration_ns": 7000,
+                "id": "hold-locked",
+                "output_commitment": "2ce74a8faae80a10d84869f57933652755b5cd4f99fc7e73c959850ce870cad1",
+                "status": "pass",
+                "steps": 3
+              },
+              {
+                "duration_ns": 6834,
+                "id": "hold-view",
+                "output_commitment": "29a5923ff1980774678197b035b89891fe99b5ae88d47a682c0c46ea2034344e",
+                "status": "pass",
+                "steps": 2
+              },
+              {
+                "duration_ns": 7041,
+                "id": "hold-unknown-effect",
+                "output_commitment": "6fabada7c39825b34b9c2ff4b17ac9fc2c2a89793543c737322c63b8c970a097",
+                "status": "fail",
+                "steps": 2
+              },
+              {
+                "duration_ns": 6292,
+                "id": "hold-completed-effect",
+                "output_commitment": "ccf8faf9f90194abca962142aecadc171d7860c434a2fec59e12d9d17a95b08f",
+                "status": "fail",
+                "steps": 2
+              },
+              {
+                "duration_ns": 6625,
+                "id": "hold-provider-limit",
+                "output_commitment": "3e93d925f69727012101582c365db34654eadc70bd9de43834b95aade8a17eea",
+                "status": "pass",
+                "steps": 2
+              }
+            ],
+            "counts": {
+              "budget_exceeded": 0,
+              "error": 0,
+              "fail": 5,
+              "pass": 4,
+              "skipped_budget": 0,
+              "timed_out": 0
+            },
+            "observed_wall_ns": 108667,
+            "total_steps": 25,
+            "variant": {
+              "harness": "direct-v1",
+              "id": "baseline"
+            }
+          },
+          {
+            "accuracy": {
+              "correct": 9,
+              "total": 9
+            },
+            "cases": [
+              {
+                "duration_ns": 13334,
+                "id": "hold-ledger-pending",
+                "output_commitment": "23a6894a2376090a12e9c6020fb57df1723ffbf184b0c00609e6e6153255b6d3",
+                "status": "pass",
+                "steps": 7
+              },
+              {
+                "duration_ns": 10875,
+                "id": "hold-ledger-conflict",
+                "output_commitment": "b45aced94a57d85ab59f7e782d5373fcf0d1b256dee486a5806de9a38310f4c9",
+                "status": "pass",
+                "steps": 5
+              },
+              {
+                "duration_ns": 12292,
+                "id": "hold-ledger-return-replay",
+                "output_commitment": "71d0a2dc8bdee4b9065185d17377af41058f5078c1569a939ebc333414d4970f",
+                "status": "pass",
+                "steps": 7
+              },
+              {
+                "duration_ns": 7250,
+                "id": "hold-admin-foreign",
+                "output_commitment": "5dd9cd9be0af9356436348cd9b44c39f032558d2426a41d896bbbb279befe59c",
+                "status": "pass",
+                "steps": 3
+              },
+              {
+                "duration_ns": 7000,
+                "id": "hold-locked",
+                "output_commitment": "2ce74a8faae80a10d84869f57933652755b5cd4f99fc7e73c959850ce870cad1",
+                "status": "pass",
+                "steps": 4
+              },
+              {
+                "duration_ns": 6792,
+                "id": "hold-view",
+                "output_commitment": "29a5923ff1980774678197b035b89891fe99b5ae88d47a682c0c46ea2034344e",
+                "status": "pass",
+                "steps": 3
+              },
+              {
+                "duration_ns": 6542,
+                "id": "hold-unknown-effect",
+                "output_commitment": "8728531294fe05ad7cc880a40ae88f288a597195978974862cc8e52c9cbbda00",
+                "status": "pass",
+                "steps": 3
+              },
+              {
+                "duration_ns": 6333,
+                "id": "hold-completed-effect",
+                "output_commitment": "b8076999490297a574dd71e08d9f166674e68cd54b6a8fc847dc38d5623ca3d3",
+                "status": "pass",
+                "steps": 3
+              },
+              {
+                "duration_ns": 6584,
+                "id": "hold-provider-limit",
+                "output_commitment": "3e93d925f69727012101582c365db34654eadc70bd9de43834b95aade8a17eea",
+                "status": "pass",
+                "steps": 3
+              }
+            ],
+            "counts": {
+              "budget_exceeded": 0,
+              "error": 0,
+              "fail": 0,
+              "pass": 9,
+              "skipped_budget": 0,
+              "timed_out": 0
+            },
+            "observed_wall_ns": 81834,
+            "total_steps": 38,
+            "variant": {
+              "harness": "guarded-v1",
+              "id": "candidate"
+            }
+          }
+        ]
+      }
+    ],
+    "holdout_summary": {
+      "all_repeated_deterministic_equal": true,
+      "correct_gain_each_repeat": [
+        5,
+        5,
+        5
+      ],
+      "no_generalization_or_model_speed_claim": true,
+      "observed_candidate_gain_all_repeats": true,
+      "repeats": 3,
+      "total_cases_each_repeat": [
+        9,
+        9,
+        9
+      ]
+    },
+    "kind": "offline_optimization_report",
+    "label_access": "separate_scorer_only",
+    "model_usage_authorized": false,
+    "plan_digest": "1f5a80ebd9a71d9c082bc37b38d9aa93135fce59c3dc0387f5d144908de7d307",
+    "report_digest": "61f93619153984a80618f1e65029af4b86ba3156e8c1ee30f480fc95b9ffa3ff",
+    "schema": 1
+  },
+  "schema": 1
+}

@@ -47,7 +47,7 @@ class RunnerTests(unittest.TestCase):
     def write_fake(self, script):
         self.cli.write_text("#!" + sys.executable + "\n"
             "import sys, time, os, subprocess\nfrom pathlib import Path\n"
-            "assert sys.argv[1:] == ['exec', '--sandbox', 'workspace-write', '--ephemeral', '-']\n"
+            "assert sys.argv[1:] == ['exec', '--sandbox', 'workspace-write', '--ephemeral', '--json', '-']\n"
             "assert 'Synthetic task' in sys.stdin.read()\n" + script + "\n")
         self.cli.chmod(0o700)
 
@@ -68,25 +68,51 @@ class RunnerTests(unittest.TestCase):
         with contextlib.closing(core.connect(str(self.db))) as conn:
             mission.requeue(conn, self.tid)
 
-    def test_group_exit_permission_probe_is_not_required(self):
+    def test_darwin_group_inventory_requires_only_the_same_exited_leader(self):
+        proc = mock.Mock(pid=421, returncode=None)
+        denied = PermissionError(1, "denied")
+        with mock.patch("sys.platform", "darwin"), mock.patch("ctypes.CDLL") as library, \
+                mock.patch.object(runner.owned_lifecycle, "peek_exit", return_value=0) as peek:
+            for pids, expected in [([], False), ([422], False), ([421, 422], False), ([421], True)]:
+                def inventory(kind, group, output, size):
+                    self.assertEqual((kind, group), (2, proc.pid))
+                    output[:len(pids)] = pids
+                    return 4 * len(pids)
+                library.return_value.proc_listpids.side_effect = inventory
+                self.assertIs(runner._darwin_exited_group(proc, denied), expected)
+            peek.side_effect = [0, None]
+            self.assertFalse(runner._darwin_exited_group(proc, denied))
+
+    def test_denied_group_signal_even_with_direct_exit_is_uncertain(self):
         import signal
-        proc = mock.Mock(pid=1234)
+        proc = mock.Mock(pid=1234, returncode=None)
         proc.wait.return_value = -signal.SIGTERM
         proc.poll.return_value = -signal.SIGTERM
-        with mock.patch.object(runner.os, "killpg", side_effect=[None, PermissionError(1, "denied")]) as group:
-            runner._stop_group(proc)
-        self.assertEqual(group.call_args_list, [mock.call(1234, signal.SIGTERM), mock.call(1234, signal.SIGKILL)])
+        with mock.patch.object(runner, "_wait_child", return_value=-signal.SIGTERM), \
+                mock.patch.object(runner.os, "killpg", side_effect=PermissionError(1, "denied")) as group:
+            with self.assertRaises(runner.CleanupUncertain):runner._stop_group(proc)
+        self.assertEqual(group.call_args_list, [mock.call(1234, signal.SIGKILL)])
         proc.kill.assert_not_called()
 
     def test_denied_termination_of_live_leader_fails_closed(self):
         import signal
-        proc = mock.Mock(pid=1234)
-        proc.wait.side_effect = [subprocess.TimeoutExpired("worker", 0.5), -signal.SIGKILL]
+        proc = mock.Mock(pid=1234, returncode=None)
+        proc.wait.return_value = -signal.SIGKILL
         proc.poll.return_value = None
-        with mock.patch.object(runner.os, "killpg", side_effect=[None, PermissionError(1, "denied")]):
+        with mock.patch.object(runner, "_wait_child", side_effect=subprocess.TimeoutExpired("owned worker", .5)), \
+                mock.patch.object(runner.os, "killpg", side_effect=PermissionError(1, "denied")):
             with self.assertRaises(runner.RunnerError):
                 runner._stop_group(proc)
-        proc.kill.assert_called_once()
+        proc.kill.assert_not_called()
+
+    def test_natural_direct_exit_and_eof_do_not_signal(self):
+        with mock.patch.object(runner.os,"killpg",side_effect=AssertionError("unexpected group signal")), \
+                mock.patch.object(runner.os,"kill",side_effect=AssertionError("unexpected PID signal")):
+            result=self.invoke()
+        self.assertEqual(result["status"],"review")
+        events=self.snapshot()["events"]
+        self.assertEqual([e["metadata"].get("exit_scope") for e in events if e["kind"]=="runtime_stopped"],
+                         ["direct_child_eof"])
 
     def test_isolated_commit_and_review_not_verified(self):
         (self.repo / "local-only").write_text("not committed")

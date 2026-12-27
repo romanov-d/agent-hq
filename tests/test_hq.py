@@ -216,7 +216,12 @@ class Server(Base):
         from agenthq import server
         p = self.core.register(self.conn, self.repo)
         tid = server.do_action({"action": "task_add", "title": "x", "project_id": p["id"]})["id"]
-        t = server.do_action({"action": "task_set", "id": tid, "priority": "0", "project_id": ""})["task"]
+        old = self.core.get_task(self.conn, tid)
+        token = self.conn.execute("SELECT scope_token FROM projects WHERE id=?", (p["id"],)).fetchone()[0]
+        with self.assertRaisesRegex(ValueError, "revision-fenced"):
+            server.do_action({"action": "task_set", "id": tid, "project_id": ""})
+        t = server.do_action({"action": "board_edit", "id": tid, "revision": old["revision"],
+                              "priority": "0", "project_id": "", "source_project_token": token})["task"]
         self.assertEqual(t["priority"], 0)
         self.assertIsNone(t["project_id"])
         with self.assertRaises(ValueError):

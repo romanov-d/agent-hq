@@ -1,6 +1,6 @@
 ---
 name: spec-first
-description: Write a short spec with an acceptance criterion before writing code. Use when the user asks for a feature, a new project, a non-trivial change, or anything described loosely ("make it better", "add payments", "build a dashboard"), and when a task is about to start without a clear definition of done.
+description: Turn a loosely described feature or new project into a short spec and testable acceptance criteria before implementation. Skip routine edits with a clear outcome.
 ---
 
 # Spec first

@@ -1,0 +1,28 @@
+/* Same custom date calendar on all real date controls; real native inputs
+   preserve form validity, valueAsNumber and programmatic automation. */
+input.hq-date-native{position:absolute!important;inline-size:1px!important;block-size:1px!important;width:1px!important;height:1px!important;min-width:0!important;min-height:0!important;padding:0!important;margin:0!important;border:0!important;opacity:0!important;pointer-events:none!important;overflow:hidden!important}
+.hq-date-control{display:inline-flex;flex-direction:column;gap:3px;min-width:0;max-width:100%}
+.hq-date-trigger.btn{display:flex;align-items:center;justify-content:flex-start;gap:8px;max-width:100%;min-width:0;text-align:left;font-variant-numeric:tabular-nums;min-height:36px}
+.hq-date-value{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hq-date-icon{flex:none;display:inline-flex;color:var(--ink-3)}
+.hq-date-error{font-size:11px;color:var(--red)}.hq-date-trigger[aria-invalid=true]{border-color:var(--red)}
+.hq-date-popup{box-sizing:border-box;width:min(420px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;background:var(--panel);color:var(--ink);border:0;padding:16px;border-radius:14px;box-shadow:0 12px 48px rgba(0,0,0,.24)}
+.hq-date-popup::backdrop{background:rgba(0,0,0,.48)}
+.hq-date-head,.hq-date-month{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.hq-date-head h2{margin:0;font-size:18px}.hq-date-close{font-size:12px}
+.hq-date-note{margin:5px 0 12px;color:var(--ink-3);font-size:12px}
+.hq-date-endpoints{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:8px}
+.hq-date-field{display:grid;gap:4px;font-size:12px;color:var(--ink-3);min-width:0}.hq-date-field input{width:100%;min-width:0;box-sizing:border-box;font-family:var(--mono);font-size:14px}
+.hq-date-field input.active{outline:1px solid var(--accent)}
+.hq-date-presets{display:flex;flex-wrap:wrap;gap:5px;margin:10px 0}
+.hq-date-preset.btn{font-size:12px;padding:5px 9px;min-height:32px}
+.hq-date-month{margin:10px 0 6px}.hq-date-arrow.btn{min-width:40px;font-size:22px;line-height:1}
+.hq-date-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;min-width:0}
+.hq-date-weekday{font-size:11px;text-align:center;color:var(--ink-3);padding:4px}
+.hq-date-day{border:0;background:var(--panel-2);color:var(--ink);font:inherit;border-radius:8px;min-width:0;aspect-ratio:1;min-height:30px;cursor:pointer}
+.hq-date-day:hover,.hq-date-day:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.hq-date-day.outside{color:var(--ink-4);background:transparent}.hq-date-day.between{background:var(--accent-soft);color:var(--accent)}
+.hq-date-day.selected{background:var(--accent-solid);color:var(--accent-on)}.hq-date-day[aria-current=date]:not(.selected){box-shadow:inset 0 0 0 1px var(--accent)}
+.hq-date-day:disabled{opacity:.35;cursor:not-allowed}.hq-date-message{min-height:16px;color:var(--red);font-size:12px;margin-top:4px}
+.hq-date-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px;margin-top:8px}
+@media(max-width:800px){.hq-date-trigger.btn{min-height:44px}}
+@media(max-width:640px){.hq-date-popup{padding:12px}.hq-date-field input{min-height:44px;font-size:16px}.hq-date-day{min-height:36px}.hq-date-actions .btn,.hq-date-arrow.btn,.hq-date-trigger.btn,.hq-date-preset.btn{min-height:44px}}

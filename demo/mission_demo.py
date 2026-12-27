@@ -17,23 +17,10 @@ import threading
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from agenthq import core, mission, proof, runner
+from agenthq import bundled_git, core, mission, owned_lifecycle, proof, runner
 
 CHECK = ["python3", "-m", "unittest", "discover", "-s", "tests"]
-FIXTURE_WORKER = """#!/usr/bin/env python3
-from pathlib import Path
-import sys, time
-if sys.argv[1:] != ["exec", "--sandbox", "workspace-write", "--ephemeral", "-"]:
-    raise SystemExit(2)
-sys.stdin.read()
-p = Path("counter.py")
-state = p.read_text()
-stages = ["COUNT = 0\\n", "COUNT = 1\\n", "COUNT = 2\\n", "COUNT = 3\\n"]
-index = stages.index(state)
-p.write_text(stages[index + 1])
-if index == 0:
-    time.sleep(120)  # intentionally interrupted by the real supervisor's timeout
-"""
+FIXTURE_WORKER = owned_lifecycle.FIXTURE_WORKER
 
 
 def require(condition, message):
@@ -47,10 +34,12 @@ def git(repo, *args):
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
                GIT_TERMINAL_PROMPT="0")
+    runtime=bundled_git.resolve();env=bundled_git.environment(env,runtime)
     return subprocess.check_output(
-        ["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
+        [runtime.binary if runtime else "git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
          "-c", "user.name=Demo Fixture", "-c", "user.email=fixture@localhost",
-         "-C", str(repo), *args], env=env, stderr=subprocess.STDOUT).decode().strip()
+         "-C", str(repo), *args], env=env, stderr=subprocess.PIPE if runtime else subprocess.STDOUT,
+        timeout=30 if runtime else None).decode().strip()
 
 
 def race(db, repo, workers=6):
@@ -81,16 +70,12 @@ def run(base):
     git(repo, "init", "--quiet")
     (repo / "tests").mkdir()
     (repo / "counter.py").write_text("COUNT = 0\n")
-    (repo / "tests" / "test_answer.py").write_text(
-        "import unittest\nfrom counter import COUNT\n\n"
-        "class CounterTest(unittest.TestCase):\n"
-        "    def test_completed_value(self):\n        self.assertEqual(COUNT, 3)\n")
+    (repo / "tests" / "test_answer.py").write_text(owned_lifecycle.DEMO_TEST)
     git(repo, "add", "tests", "counter.py")
     git(repo, "commit", "-qm", "Synthetic starting point")
     initial = git(repo, "rev-parse", "HEAD")
     fake = base / "fixture-codex"
-    fake.write_text(FIXTURE_WORKER)
-    fake.chmod(0o700)
+    fixture=owned_lifecycle.create_fixture(fake)
     db = base / "missions.db"
     with closing(core.connect(str(db))) as conn:
         project = core.register(conn, str(repo))
@@ -107,7 +92,8 @@ def run(base):
         def work(owner, timeout):
             result = runner.run_next(str(db), mid, owner, project_root=repo,
                                      worktree_root=base / "worktrees", allow_execute=True,
-                                     timeout=timeout, lease_seconds=10, codex_bin=str(fake))
+                                     timeout=timeout, lease_seconds=10, codex_bin=str(fake),
+                                     cooperative_fixture=fixture)
             require(result is not None, "No task claimed")
             return mission.get_attempt(conn, result["current_attempt_id"])
 
@@ -121,14 +107,14 @@ def run(base):
         observe("review")
         require(git(repo, "rev-parse", incorrect["checkpoint_sha"] + "^") == stopped["checkpoint_sha"],
                 "Retry did not inherit the interrupted revision")
-        proof.verify_task(conn, tid, allow_execute=True)
+        proof.verify_task(conn, tid, allow_execute=True, finite_fixture=fixture)
         observe("failed")
         mission.requeue(conn, tid)
         corrected = work("fixture-third", 10)
         observe("review")
         require(git(repo, "rev-parse", corrected["checkpoint_sha"] + "^") == incorrect["checkpoint_sha"],
                 "Second retry did not inherit the failed revision")
-        proof.verify_task(conn, tid, allow_execute=True)
+        proof.verify_task(conn, tid, allow_execute=True, finite_fixture=fixture)
         observe("verified")
         snapshot = mission.snapshot(conn, mid)
         evidence = snapshot["evidence"]
@@ -138,9 +124,16 @@ def run(base):
         require(git(repo, "rev-parse", "HEAD") == initial and not git(repo, "status", "--porcelain"),
                 "Original checkout changed")
         require(snapshot["missions"][0]["verified_count"] == 1, "Wrong completion count")
+        exits=[a["runtime"]["exit_code"] for a in sorted(snapshot["attempts"],key=lambda a:a["id"])]
+        scopes=[e["metadata"].get("exit_scope") for e in snapshot["events"] if e["kind"]=="runtime_stopped"]
+        require(exits==[75,0,0] and scopes==["synthetic_cooperative"]*3
+                and all(a["runtime"]["ended_at"] is not None for a in snapshot["attempts"]),
+                "Owned synthetic worker direct exit receipts missing")
     return dict(worker="synthetic CLI (no model, account, API calls or tokens)", states=trace,
                 attempts=len(snapshot["attempts"]), verified_tasks=1,
                 original_checkout_unchanged=True, evidence=evidence,
+                owned_lifecycle={"kind":"builtin_cooperative_fixture","cooperative_interruption":True,
+                                 "direct_exit_codes":exits,"confirmed_direct_exits":len(exits)},
                 claim_race=race(base / "race.db", repo),
                 elapsed_seconds=round(time.monotonic() - start, 3))
 

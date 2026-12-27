@@ -1,0 +1,127 @@
+/* Workstream-only layout; use the existing graphite/cobalt tokens. */
+.hqws{min-width:0}
+.hqws-select{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:12px 0 18px;font-size:.86rem;color:var(--ink-2)}
+.hqws-select select{max-width:100%;min-width:160px}
+.hqws-tabs{margin-bottom:18px;display:flex;flex-wrap:wrap;gap:4px}
+.hqws-tabs button{min-height:36px}
+.hqws-panel{display:grid;gap:16px;min-width:0}
+.hqws-sheet{background:var(--panel);padding:clamp(16px,2.4vw,25px);border-radius:var(--r-lg);min-width:0;overflow-wrap:anywhere}
+.hqws-sheet h2,.hqws-sheet h3{margin:0 0 8px;line-height:1.2}
+.hqws-sheet h3{margin-top:19px}
+.hqws-sheet p,.hqws-empty span,.hqws-sheet small{color:var(--ink-2);line-height:1.45}
+.hqws-empty{display:grid;gap:5px;padding:20px 0;color:var(--ink)}
+.hqws-detail{background:var(--panel-2);border-radius:var(--r);margin:10px 0;padding:13px;overflow-wrap:anywhere}
+.hqws-detail summary{cursor:pointer;min-height:24px;color:var(--ink);font-weight:550}
+.hqws-detail summary small,.hqws-row small{display:block;font-weight:400;margin-top:3px}
+.hqws-form{display:grid;gap:12px;margin:16px 0;max-width:660px}
+.hqws-form label{display:grid;gap:5px;font-size:.85rem;color:var(--ink-2)}
+.hqws-form input:not([type=checkbox]),.hqws-form select,.hqws-form textarea{width:100%;min-width:0;box-sizing:border-box}
+.hqws-form textarea{resize:vertical;min-height:85px}
+.hqws-form button{justify-self:start}
+.hqws-form [data-artifact-fields]:not([hidden]){display:grid;gap:12px}
+.hqws-form .hqws-checkbox{display:flex;align-items:center;gap:10px}
+.hqws-checkbox input{flex:none}
+.hqws-row{display:flex;gap:12px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:13px 0;min-width:0}
+.hqws-row>div{flex:1;min-width:0}
+.hqws-row>button{flex:none}
+.hqws-copy,.hqws-detail pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.hqws-detail pre{max-height:420px;overflow:auto;line-height:1.45;font-size:.84rem;margin:10px 0 0;max-width:100%}
+.hqws-sha{white-space:normal;overflow-wrap:anywhere;display:block;margin:8px 0;font-size:.8rem}
+.hqws-edge{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:11px;background:var(--panel-2);border-radius:var(--r);margin:6px 0}
+.hqws-edge b{font-size:.78rem;color:var(--ink-2);font-weight:500}
+.hqws-search-result{padding:10px;background:var(--panel-2);border-radius:var(--r)}
+.hqws-search-result:empty{display:none}
+.hqws-error{color:var(--red);font-size:.9rem;min-height:20px}
+.hqws-preview{padding:14px;background:var(--panel-2);border-radius:var(--r);margin:15px 0}
+.hqws-preview span{display:block;color:var(--ink-2);font-size:.84rem;margin:8px 0}
+.hqws-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between;margin:9px 0}
+.hqws-actions h3{margin:0}
+@media(max-width:720px){
+  .hqws-tabs button,.hqws-form input:not([type=checkbox]),.hqws-form select,.hqws-row button,.hqws-form button,.hqws-actions .btn{min-height:44px;font-size:16px}
+  .hqws-select select,.hqws-form button{width:100%;min-height:44px;font-size:16px}
+  .hqws-row>button{white-space:normal;max-width:40%}
+  .hqws-edge{display:grid}
+  .hqws-detail summary{min-height:36px}
+}
+
+.hqws-select select,.hqws-form :is(input:not([type=checkbox]),select,textarea){min-height:38px;padding-inline:10px}
+@media(max-width:420px){.hqws-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){.hqws-select select,.hqws-form :is(input:not([type=checkbox]),select,textarea){min-height:44px}}
+
+/* DS-05 · workstream is a scoped desk, not a wall of summary cards. */
+.hqws{min-width:0}
+.hqws .top{margin-bottom:14px}
+.hqws .top h1{font-size:24px;line-height:1.2;font-weight:650;letter-spacing:-.03em}
+.hqws .top p{font-size:12px}
+.hqws-select{gap:9px;margin:0 0 12px}
+.hqws-select label{font-size:12px;font-weight:550}
+.hqws-select select{min-height:34px;padding:7px 10px;max-width:min(100%,300px)}
+.hqws-tabs{gap:3px;margin:0 0 12px;padding:4px;background:var(--panel);border-radius:7px;width:fit-content;max-width:100%}
+.hqws-tabs button{min-height:var(--control-height-sm);padding:var(--control-pad-y) var(--control-pad-x);border-radius:5px;font-size:13px;font-weight:540}
+.hqws-panel{gap:12px}
+.hqws-sheet{padding:16px;border-radius:8px;min-width:0}
+.hqws-sheet h2,.hqws-sheet h3{margin:0 0 7px;font-size:15px;line-height:1.3}
+.hqws-sheet h3{margin-top:16px;font-size:13.5px}
+.hqws-sheet>p,.hqws-sheet small,.hqws-copy{font-size:12.5px}
+.hqws-sheet>p{margin:7px 0 12px}
+.hqws-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.hqws-heading h2{margin:0}
+.hqws-panel.has-review{display:grid;grid-template-columns:minmax(0,0.9fr) minmax(0,1.1fr);align-items:start}
+.hqws-review{scroll-margin-top:16px}
+.hqws-review .hqws-detail{padding:8px 10px}
+.hqws-review code{display:block;max-width:100%}
+.hqws .btn{min-height:var(--control-height);border-radius:6px;padding:var(--control-pad-y) var(--control-pad-x);gap:6px;font-size:13px}
+.hqws .btn.sm{min-height:var(--control-height-sm);padding:var(--control-pad-y) var(--control-pad-x)}
+.hqws-filters{display:flex;flex-wrap:wrap;gap:4px;margin:12px 0 8px}
+.hqws-filter{min-height:var(--control-height-sm);display:inline-flex;align-items:center;gap:6px;padding:6px var(--control-pad-x);border-radius:5px;color:var(--ink-2);font-size:12.5px}
+.hqws-filter>span{font-size:11.5px;color:var(--ink-3)}
+.hqws-filter:hover{background:var(--hover);color:var(--ink)}
+.hqws-filter[aria-pressed=true]{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.hqws-filter[aria-pressed=true]>span{color:inherit}
+.hqws-row{position:relative;background:var(--panel-2);border:0;border-radius:6px;padding:10px 11px;margin:4px 0;gap:9px}
+.hqws-row strong{font-size:13px;font-weight:610}
+.hqws-row small{font-size:11.5px;color:var(--ink-3)}
+.hqws-row.selected{background:var(--accent-soft)}
+.hqws-row>.btn{background:var(--panel)}
+.hqws-row>.btn:hover{background:var(--hover)}
+.hqws-detail{background:var(--panel-2);padding:10px 11px;margin:7px 0;border-radius:6px}
+.hqws-detail summary{font-size:13px;line-height:1.4;padding:6px var(--control-pad-x);min-height:var(--control-height-sm);border-radius:var(--r)}
+.hqws-detail summary:is(:hover,:focus-visible){color:var(--ink);background:var(--hover)}
+.hqws-detail summary small{font-size:11.5px}
+.hqws-detail .hqws-copy{margin:8px 0}
+.hqws-form{gap:10px;margin:12px 0;max-width:100%}
+.hqws-form label{gap:5px;font-size:12.5px}
+.hqws-form :is(input:not([type=checkbox]),select,textarea){min-height:34px;font-size:13px;padding:7px 10px;border-radius:6px}
+.hqws-form textarea{min-height:78px}
+.hqws-form button{margin-top:2px}
+.hqws-form [data-artifact-fields]:not([hidden]){gap:10px}
+.hqws-preview{padding:12px 14px;margin:10px 0 16px;border-radius:7px}
+.hqws-preview h3{margin:0 0 8px}
+.hqws-actions{margin-top:10px;gap:8px}
+.hqws-actions h3{margin:0}
+.hqws-proof-links{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
+.hqws-proof-links .btn{padding:7px 10px;background:var(--panel);text-decoration:none}
+.hqws-proof-links .btn:hover{background:var(--hover)}
+.hqws-empty{padding:12px 0}
+.hqws-empty strong{font-size:13px}
+.hqws-empty span{font-size:12px;line-height:1.45}
+.hqws-edge{font-size:12px;border-radius:6px;padding:8px 9px}
+.hqws-search-result{border-radius:6px;padding:10px 12px}
+@media(max-width:1100px){.hqws-panel.has-review{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:720px){
+  .hqws .top h1{font-size:22px}
+  .hqws-select{display:block}.hqws-select label{display:block;margin-bottom:5px}
+  .hqws-select select{width:100%;max-width:100%}
+  .hqws-tabs{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .hqws-sheet{padding:12px}
+  .hqws .btn,.hqws .btn.sm,.hqws-filter,.hqws-tabs button,.hqws-detail summary{min-height:44px}
+  .hqws-detail summary{padding:var(--control-pad-y) var(--control-pad-x)}
+  .hqws-form :is(input:not([type=checkbox]),select,textarea),.hqws-select select{min-height:44px;font-size:16px}
+  .hqws-row>.btn{max-width:44%}
+}
+
+/* The shared trigger fills form fields; keep only the standalone scope
+   chooser compact next to its label on a desktop workstream. */
+.hqws-select>.hq-picker-trigger{width:300px;max-width:min(100%,320px);min-width:0;flex:0 1 300px}
+.hqws-select>.hq-picker-trigger .hq-picker-value{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:720px){.hqws-select>.hq-picker-trigger{width:100%;max-width:100%;flex-basis:auto}}

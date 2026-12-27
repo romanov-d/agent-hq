@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 SCHEMA = os.path.join(HERE, "schema.sql")
-SCHEMA_VERSION = "3"
+SCHEMA_VERSION = "4"
 
 TASK_STATUSES = ("todo", "doing", "review", "blocked", "done", "drop")
 OPEN_STATUSES = ("todo", "doing", "review", "blocked")
@@ -44,6 +44,20 @@ def today():
 
 
 def connect(path=None):
+    from agenthq import workbench, project_picker, providers, workspace_context
+    conn = _connect_base(path)
+    try:
+        workbench.migrate(conn)
+        project_picker.migrate(conn)
+        providers.migrate(conn)
+        workspace_context.migrate(conn)
+        return conn
+    except BaseException:
+        conn.close()
+        raise
+
+
+def _connect_base(path=None):
     path = path or db_path()
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     conn = sqlite3.connect(path, timeout=5)
@@ -61,7 +75,7 @@ def connect(path=None):
             return conn
         conn.execute("BEGIN IMMEDIATE")
         ver = version()  # another process may have migrated while we waited
-        if ver not in (None, "1", "2", SCHEMA_VERSION):
+        if ver not in (None, "1", "2", "3", SCHEMA_VERSION):
             raise ValueError("Unsupported Agent HQ schema version: %s" % ver)
         if ver != SCHEMA_VERSION:
             # executescript() implicitly commits: execute complete statements one
@@ -177,7 +191,8 @@ def detect_section(path):
     for f in glob.glob(os.path.join(path, "requirements*.txt")) + \
             glob.glob(os.path.join(path, "pyproject.toml")):
         try:
-            py += open(f, encoding="utf-8", errors="ignore").read().lower()
+            with open(f, encoding="utf-8", errors="ignore") as manifest:
+                py += manifest.read().lower()
         except Exception:
             pass
     if any(k in py for k in ("aiogram", "python-telegram-bot", "discord.py")):
@@ -221,8 +236,17 @@ def detect_summary(path):
 
 def git_recent(path, n=5):
     try:
-        out = subprocess.run(["git", "-C", path, "log", f"-{n}", "--pretty=%ad %s",
-                              "--date=short"], capture_output=True, text=True, timeout=5)
+        from . import bundled_git
+        runtime=bundled_git.resolve()
+        if runtime:
+            out=subprocess.run([runtime.binary,"--no-pager","-c","core.hooksPath="+os.devnull,
+                                "-C",path,"log",f"-{n}","--pretty=%ad %s","--date=short"],
+                               env=bundled_git.environment(os.environ,runtime),
+                               capture_output=True,text=True,timeout=5)
+            if out.returncode:return []
+        else:
+            out = subprocess.run(["git", "-C", path, "log", f"-{n}", "--pretty=%ad %s",
+                                  "--date=short"], capture_output=True, text=True, timeout=5)
         return [l for l in out.stdout.splitlines() if l.strip()]
     except Exception:
         return []
@@ -285,15 +309,27 @@ def _has_missions(conn, pid):
     return conn.execute("SELECT 1 FROM missions WHERE project_id=? LIMIT 1", (pid,)).fetchone() is not None
 
 
-def set_project(conn, pid, **fields):
+def _has_project_history(conn, pid):
+    # The legacy metadata tables do not carry a per-row repository incarnation.
+    # Keep these records with the original project instead of silently assigning
+    # them to a new repository after an ordinary path change.
+    return _has_missions(conn,pid) or any(conn.execute(
+        'SELECT 1 FROM '+table+' WHERE project_id=? LIMIT 1',(pid,)).fetchone() is not None
+        for table in ('tasks','entries','sessions','deals'))
+
+
+def set_project(conn, pid, expected_scope_token=None, **fields):
     # Serializing with create_mission keeps a mission's registered repository
     # stable, including while a worker has not yet pinned its first commit.
     conn.execute("BEGIN IMMEDIATE")
     try:
+        if expected_scope_token is not None:
+            from agenthq.project_picker import require_scope
+            require_scope(conn, pid, expected_scope_token)
         if "path" in fields:
             project = conn.execute("SELECT path FROM projects WHERE id=?", (pid,)).fetchone()
-            if project and fields["path"] != project["path"] and _has_missions(conn, pid):
-                raise ValueError("This project has mission history. Register the other repository as a new project.")
+            if project and fields["path"] != project["path"] and _has_project_history(conn, pid):
+                raise ValueError("This project has repository history. Register the other repository as a new project.")
         for k, v in fields.items():
             if k not in PROJECT_FIELDS:
                 raise ValueError(f"cannot set project field: {k}")
@@ -313,7 +349,7 @@ def set_project(conn, pid, **fields):
         raise
 
 
-def forget_project(conn, pid):
+def forget_project(conn, pid, expected_scope_token=None):
     """Remove a project without orphaning or silently erasing mission evidence.
 
     A project with mission history can be archived; unlike the legacy task
@@ -321,6 +357,9 @@ def forget_project(conn, pid):
     """
     conn.execute("BEGIN IMMEDIATE")
     try:
+        if expected_scope_token is not None:
+            from agenthq.project_picker import require_scope
+            require_scope(conn, pid, expected_scope_token)
         p = conn.execute("SELECT * FROM projects WHERE id = ?", (pid,)).fetchone()
         if not p:
             raise ValueError("no such project")
@@ -397,7 +436,7 @@ def add_task(conn, title, project_id=None, parent_id=None, priority=2, due=None,
 
 
 TASK_FIELDS = ("title", "body", "status", "priority", "assignee", "due", "blocked_by",
-               "project_id", "parent_id", "position")
+               "project_id", "parent_id", "position", "tags")
 
 
 def claim_task(conn, tid, assignee):
@@ -421,30 +460,82 @@ def get_task(conn, tid):
     return dict(r)
 
 
+def _task_link(value):
+    if value is None or value == "":
+        return None
+    if type(value) is int or (type(value) is str and value.isdecimal()):
+        value = int(value)
+        if 0 < value < 2**63:
+            return value
+    raise ValueError("Expected a positive project or parent ID")
+
+
+def _validate_task_links(conn, tid, old, fields):
+    project = _task_link(fields.get("project_id", old["project_id"]))
+    parent = _task_link(fields.get("parent_id", old["parent_id"]))
+    if project is not None and not conn.execute("SELECT 1 FROM projects WHERE id=?", (project,)).fetchone():
+        raise ValueError("Target project does not exist")
+    seen = {tid}
+    while parent is not None:
+        if parent in seen:
+            raise ValueError("Task parent cycle is not allowed")
+        seen.add(parent)
+        row = conn.execute("SELECT project_id,parent_id FROM tasks WHERE id=?", (parent,)).fetchone()
+        if row is None:
+            raise ValueError("Parent task does not exist")
+        if row["project_id"] != project:
+            raise ValueError("Parent belongs to another project")
+        parent = row["parent_id"]
+    # Null-safe check also protects a child from accidentally moving between Inbox and a project.
+    if project != old["project_id"]:
+        if conn.execute("SELECT 1 FROM tasks WHERE parent_id=? AND project_id IS NOT ? LIMIT 1",
+                        (tid, project)).fetchone():
+            raise ValueError("Move or detach subtasks before changing the project")
+        # A recorded journal belongs to the project it was written in. Do not silently
+        # relocate it (or display its previous project's private history from a new drawer).
+        if conn.execute("SELECT 1 FROM entries WHERE task_id=? AND project_id IS NOT ? LIMIT 1",
+                        (tid, project)).fetchone():
+            raise ValueError("Task has journal history in another project; leave its original scope intact")
+
+
 def set_task(conn, tid, **fields):
-    t = get_task(conn, tid)
-    for k, v in fields.items():
-        if k not in TASK_FIELDS:
-            raise ValueError(f"cannot set task field: {k}")
-        if k == "status":
-            if v not in TASK_STATUSES:
-                raise ValueError(f"status must be one of {TASK_STATUSES}")
-            if v == "doing" and not t["started_at"]:
-                conn.execute("UPDATE tasks SET started_at = ? WHERE id = ?", (now(), tid))
-            done_at = now() if v in ("done", "drop") else None
-            conn.execute("UPDATE tasks SET done_at = ? WHERE id = ?", (done_at, tid))
-            if v != "blocked":
-                conn.execute("UPDATE tasks SET blocked_by = '' WHERE id = ?", (tid,))
-        if k == "due" and v and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
-            raise ValueError("due must be YYYY-MM-DD")
-        if k in ("priority", "project_id", "parent_id") and v not in (None, ""):
-            v = int(v)
-        if k == "parent_id" and v == tid:
-            raise ValueError("a task cannot be its own parent")
-        conn.execute(f"UPDATE tasks SET {k} = ? WHERE id = ?", (v if v != "" or k in (
-            "body", "assignee", "blocked_by") else None, tid))
-    conn.commit()
-    return get_task(conn, tid)
+    # The prospective subtree/parent check and the write share one writer transaction.
+    # This can also run inside board_edit's existing revision-fenced transaction.
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+    try:
+        t = get_task(conn, tid)
+        for k in ("project_id", "parent_id"):
+            if k in fields:
+                fields[k] = _task_link(fields[k])
+        if "project_id" in fields or "parent_id" in fields:
+            _validate_task_links(conn, tid, t, fields)
+        for k, v in fields.items():
+            if k not in TASK_FIELDS:
+                raise ValueError(f"cannot set task field: {k}")
+            if k == "status":
+                if v not in TASK_STATUSES:
+                    raise ValueError(f"status must be one of {TASK_STATUSES}")
+                if v == "doing" and not t["started_at"]:
+                    conn.execute("UPDATE tasks SET started_at = ? WHERE id = ?", (now(), tid))
+                done_at = now() if v in ("done", "drop") else None
+                conn.execute("UPDATE tasks SET done_at = ? WHERE id = ?", (done_at, tid))
+                if v != "blocked":
+                    conn.execute("UPDATE tasks SET blocked_by = '' WHERE id = ?", (tid,))
+            if k == "due" and v and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+                raise ValueError("due must be YYYY-MM-DD")
+            if k == "priority" and v not in (None, ""):
+                v = int(v)
+            if k == "tags":
+                from agenthq.workbench import normalize_tags
+                v = normalize_tags(v)
+            conn.execute(f"UPDATE tasks SET {k} = ? WHERE id = ?", (v if v != "" or k in (
+                "body", "assignee", "blocked_by", "tags") else None, tid))
+        conn.commit()
+        return get_task(conn, tid)
+    except BaseException:
+        conn.rollback()
+        raise
 
 
 def list_tasks(conn, project_id=None, statuses=OPEN_STATUSES, limit=200):
@@ -499,12 +590,15 @@ def briefing(conn, project, limit_tasks=12, limit_log=4):
     if p.get("note"):
         out.append(f"Where we left off: {p['note']}")
     tasks = list_tasks(conn, p["id"], limit=limit_tasks)
-    tasks = [t for t in tasks if not t["parent_id"]] or tasks
+    # list_tasks already prioritizes active work and bounds the result.
+    # Filtering out subtasks here hid the exact work an agent needed to resume.
     if tasks:
         out.append("\nOpen tasks:")
         for t in tasks:
             mark = {"doing": "->", "review": "??", "blocked": "XX"}.get(t["status"], " -")
-            extra = []
+            extra = [t["status"], f"P{t['priority']}"]
+            if t["parent_id"]:
+                extra.append(f"parent #{t['parent_id']}")
             if t["due"]:
                 extra.append(f"due {t['due']}")
             if t["assignee"]:

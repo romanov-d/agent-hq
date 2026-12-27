@@ -1,6 +1,6 @@
 ---
 name: debug-loop
-description: A disciplined loop for bugs, failing tests, crashes, regressions and "it doesn't work". Use whenever something behaves differently from what is expected, before proposing a fix, and especially after a first fix attempt did not work.
+description: Reproduce a bug, failing test, crash or regression, isolate its cause and verify the fix. Use for unexpected behavior or a failed repair.
 ---
 
 # Debug loop

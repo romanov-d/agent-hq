@@ -207,6 +207,23 @@ class MissionSurface(Base):
                                     project_root=self.repo, worktree_root=str(self.other),
                                     allow_verify=verify, allow_execute=True, timeout=222, max_launches=12)
 
+    def test_supervisor_dispatch_forwards_explicit_executable_without_check_permission(self):
+        from unittest.mock import Mock
+        import agenthq
+        mid = str(json.loads(self.cmd("create", "local mission").stdout)["id"])
+        entry = runpy.run_path(os.path.join(ROOT, "bin", "agent-hq"))
+        stub = Mock(return_value={"status": "review"})
+        binary = str(self.other / "fixture-codex")
+        args = ["agent-hq", "-p", "shop", "mission", "supervise", mid,
+                "--project-root", self.repo, "--worktree-root", str(self.other),
+                "--codex-bin", binary, "--allow-execute"]
+        with patch.object(agenthq, "supervisor", SimpleNamespace(supervise_mission=stub), create=True):
+            with patch.object(sys, "argv", args), contextlib.redirect_stdout(io.StringIO()):
+                entry["main"]()
+        self.assertEqual(stub.call_args.kwargs["codex_bin"], binary)
+        self.assertIs(stub.call_args.kwargs["allow_execute"], True)
+        self.assertIs(stub.call_args.kwargs["allow_verify"], False)
+
     def test_supervisor_reports_nonzero_exit_for_unresolved_work(self):
         import agenthq
         from unittest.mock import Mock

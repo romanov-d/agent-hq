@@ -1,6 +1,6 @@
 ---
 name: security-pass
-description: Evidence-driven application and supply-chain security review. Use for code, API, authentication, payment, integration, infrastructure or AI-agent changes, audits, and release security gates. Establish scope, assess threats, verify controls and document residual risk.
+description: Audit application or supply-chain security risks, verify authentication and authorization controls, or assess a security release gate.
 ---
 
 # Security pass

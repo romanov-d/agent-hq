@@ -1,0 +1,132 @@
+{
+  "schema": 1,
+  "skills": {
+    "agent-hq": {
+      "version": "1.0.1",
+      "license": "MIT",
+      "track": "operations",
+      "scopes": [
+        "workspace:read"
+      ],
+      "content_sha256": "cf248d93ef0c91413a2a2a9ecc28b303044536c88f2516b32ab2cc11e0cb929c"
+    },
+    "architecture-boundary": {
+      "version": "1.0.1",
+      "license": "MIT",
+      "track": "architecture",
+      "scopes": [
+        "workspace:read"
+      ],
+      "content_sha256": "7360a39f465cc81efeee7c355c2636e8be480f6e33dda3243f8d34e733998d5e"
+    },
+    "backend-contract": {
+      "version": "1.0.1",
+      "license": "MIT",
+      "track": "backend",
+      "scopes": [
+        "workspace:read",
+        "fixture:write"
+      ],
+      "content_sha256": "347c41eab165a2a8d1fd975f04ae29f9b5bdd068f8a63e7d6d0a126c3ec4e4db"
+    },
+    "crash-lab": {
+      "version": "1.0.1",
+      "license": "MIT",
+      "track": "operations",
+      "scopes": [
+        "workspace:read",
+        "fixture:write"
+      ],
+      "content_sha256": "e412ae4bcd68b81549852256cd77c15b0da86df6911a9a73c0c9d2df0508637f"
+    },
+    "debug-loop": {
+      "version": "1.0.1",
+      "license": "MIT",
+      "track": "operations",
+      "scopes": [
+        "workspace:read",
+        "fixture:write"
+      ],
+      "content_sha256": "c2c14e2cd790c69ef3543f90aada66487e029d013f95abf5fd013292dc4af5de"
+    },
+    "docs-replay": {
+      "version": "1.0.1",
+      "license": "MIT",
+      "track": "docs",
+      "scopes": [
+        "workspace:read",
+        "fixture:write"
+      ],
+      "content_sha256": "233d021d6d6e23061004e360873fd0f98cc5a6acea48c551265dab034b33116d"
+    },
+    "frontend-state": {
+      "version": "1.0.1",
+      "license": "MIT",
+      "track": "frontend",
+      "scopes": [
+        "workspace:read",
+        "fixture:write"
+      ],
+      "content_sha256": "3480761d4f7246eada5ed001bd1c68a469220cf6f6f76bf3ef1b82cc479e7e42"
+    },
+    "performance-budget": {
+      "version": "1.0.1",
+      "license": "MIT",
+      "track": "performance",
+      "scopes": [
+        "workspace:read",
+        "fixture:write"
+      ],
+      "content_sha256": "ea6227d0800ddfef69bf39b843dd4a38debb1e45c573403c86d9e7f662e27cc0"
+    },
+    "review-before-done": {
+      "version": "1.0.1",
+      "license": "MIT",
+      "track": "qa",
+      "scopes": [
+        "workspace:read",
+        "fixture:write"
+      ],
+      "content_sha256": "543bfa1702d461fd3eae223727ff57e1218495ca0716e399189f279048f29ac3"
+    },
+    "security-pass": {
+      "version": "1.0.1",
+      "license": "MIT",
+      "track": "security",
+      "scopes": [
+        "workspace:read",
+        "fixture:write"
+      ],
+      "content_sha256": "1d44fec3f80bd827e636e484859a93771907b79a6c9823202af51e183688c745"
+    },
+    "ship-checklist": {
+      "version": "1.0.1",
+      "license": "MIT",
+      "track": "operations",
+      "scopes": [
+        "workspace:read",
+        "fixture:write"
+      ],
+      "content_sha256": "112ddcfe9ebb6e88f3c522063c4258f4219662bd103774280d73f526f01cff5d"
+    },
+    "spec-first": {
+      "version": "1.0.1",
+      "license": "MIT",
+      "track": "operations",
+      "scopes": [
+        "workspace:read"
+      ],
+      "content_sha256": "2d33a65c8975ae9761404ef15a325484036e990a07174776f893cefc821b2057"
+    },
+    "ui-design": {
+      "version": "1.0.1",
+      "license": "MIT",
+      "track": "design",
+      "scopes": [
+        "workspace:read",
+        "fixture:write"
+      ],
+      "content_sha256": "8fa70c4d92250779f3580d8f2134d8e225a3b1643df997c8906f01955ec2e833"
+    }
+  }
+}

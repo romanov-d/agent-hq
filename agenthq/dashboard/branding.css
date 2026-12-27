@@ -1,0 +1,12 @@
+/* Personal appearance only; existing shell and theme tokens remain unchanged. */
+[data-brand-title]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;max-width:180px}
+[data-brand-logo]>.hq-custom-logo{width:100%;height:100%;max-width:28px;max-height:28px;object-fit:contain;display:block}
+img[data-brand-banner]{max-width:100%;width:100%;max-height:130px;object-fit:cover;border-radius:7px;display:block}
+img[data-brand-banner][hidden]{display:none}
+.hq-branding-panel{margin-top:12px;max-width:980px;min-width:0}.hq-brand-local{display:block;color:var(--ink-3);font-size:12px;margin-bottom:12px}
+.hq-brand-field{display:grid;grid-template-columns:1fr;gap:6px;max-width:360px;font-size:13px;font-weight:600;margin-bottom:12px}.hq-brand-field input{width:100%;min-width:0}
+.hq-brand-assets{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:10px;margin-bottom:12px}.hq-brand-asset{background:var(--panel-2);border-radius:7px;padding:12px;min-width:0;display:grid;gap:8px}.hq-brand-asset>strong{font-size:13px}.hq-brand-thumb{display:grid;place-items:center;min-height:84px;border-radius:5px;background:var(--bg);color:var(--ink-3);overflow:hidden}.hq-brand-thumb img{width:100%;max-height:108px;object-fit:contain}.hq-brand-thumb.logo img{max-width:84px}.hq-brand-asset-actions{display:flex;gap:6px;flex-wrap:wrap}.hq-brand-asset-actions .btn{min-height:36px}
+.hq-brand-preview{background:var(--sidebar);color:var(--ink);border-radius:7px;padding:12px;margin-bottom:12px;display:grid;gap:8px;min-width:0}.hq-brand-preview-title{display:flex;gap:8px;align-items:center;min-width:0}.hq-brand-preview-title strong{overflow-wrap:anywhere;min-width:0}.hq-brand-preview-icon{display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:5px;background:var(--panel-2)}.hq-brand-preview-icon img{width:28px;height:28px;object-fit:contain}.hq-brand-preview-banner{max-width:100%;width:100%;max-height:140px;object-fit:contain;border-radius:5px}.hq-brand-preview small{color:var(--ink-3);font-size:11px}
+@media (max-width:600px){.hq-brand-assets{grid-template-columns:minmax(0,1fr)}.hq-brand-asset-actions .btn{min-height:44px}.hq-brand-field input{min-height:44px}}
+
+.shell-brand-attribution{font-size:10px;color:var(--ink-3);padding:4px 8px;display:block}.shell-brand-banner{margin:0 10px 8px;width:calc(100% - 20px)!important}.mobile-head [data-brand-title]{max-width:100px}

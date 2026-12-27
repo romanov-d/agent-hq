@@ -243,13 +243,21 @@ def cmd_mission(conn, args):
                     raise ValueError("--check must be a nonempty JSON string array of arguments.")
                 checks.append({"argv": argv, "timeout": args.check_timeout})
             result = mission.add_task(conn, mid, args.title, body=args.body, priority=args.priority,
-                                      depends_on=args.depends_on, checks=checks)
+                                      depends_on=args.depends_on, checks=checks,
+                                      provider_profile={"provider":args.provider,"model":args.model,
+                                                        "effort":args.effort,"role":args.role})
         elif cmd == "claim":
             result = mission.claim_next(conn, mid, args.owner, lease_seconds=args.lease_seconds)
         elif cmd == "expire":
             result = {"expired": mission.expire_leases(conn, mid)}
+        elif cmd in ("inspect", "handoff", "cancel"):
+            from agenthq import run_monitor
+            if cmd == "cancel":
+                result = run_monitor.request_cancel(conn, task_id, args.attempt)
+            else:
+                result = run_monitor.handoff(conn, task_id, args.attempt)
         elif cmd == "requeue":
-            result = mission.requeue(conn, task_id)
+            result = mission.requeue(conn, task_id, expected_attempt=args.attempt)
         elif cmd in ("run", "supervise"):
             if not args.allow_execute:
                 raise ValueError("Review the task and pass --allow-execute to start local Codex workers.")
@@ -257,6 +265,11 @@ def cmd_mission(conn, args):
                 raise ValueError("--project-root must match the selected project's registered path.")
             local = {"project_root": args.project_root, "worktree_root": args.worktree_root,
                      "allow_execute": True, "timeout": args.timeout}
+            # Preserve the default runner/supervisor contract. Only forward an
+            # explicit executable override; execution and verification remain
+            # independent authorization flags.
+            if args.codex_bin != "codex":
+                local["codex_bin"] = args.codex_bin
             if cmd == "run":
                 from agenthq import runner
                 result = runner.run_next(core.db_path(), mid, args.owner, **local)
@@ -298,6 +311,11 @@ def mission_parsers(sub):
     add.add_argument("mission_id", type=int)
     add.add_argument("title")
     add.add_argument("--body", default="")
+    from agenthq.providers import NAMES, EFFORTS, ROLES
+    add.add_argument("--provider", choices=list(NAMES), default="codex")
+    add.add_argument("--model", default="")
+    add.add_argument("--effort", choices=EFFORTS, default="")
+    add.add_argument("--role", choices=ROLES, default="implementer")
     add.add_argument("--priority", type=int, default=2, choices=range(4))
     add.add_argument("--depends-on", type=int, action="append", default=[], metavar="TASK")
     add.add_argument("--check", action="append", default=[], metavar="JSON_ARGV",
@@ -308,13 +326,20 @@ def mission_parsers(sub):
     claim.add_argument("--owner", required=True)
     claim.add_argument("--lease-seconds", type=int, default=60)
     ops.add_parser("expire", help="expire abandoned leases, without retrying tasks").add_argument("mission_id", type=int)
-    ops.add_parser("requeue").add_argument("task_id", type=int)
+    retry = ops.add_parser("requeue")
+    retry.add_argument("task_id", type=int)
+    retry.add_argument("--attempt", type=int, help="fence a retry to the currently inspected attempt")
+    for name in ("inspect", "handoff", "cancel"):
+        command = ops.add_parser(name, help="inspect/export a redacted run or request a fenced stop")
+        command.add_argument("task_id", type=int)
+        command.add_argument("--attempt", type=int, required=name == "cancel")
     run = ops.add_parser("run", help="claim and run next task in an isolated worktree")
     run.add_argument("mission_id", type=int)
     run.add_argument("--owner", required=True)
     run.add_argument("--project-root", required=True)
     run.add_argument("--worktree-root", required=True)
     run.add_argument("--timeout", type=int, default=1800)
+    run.add_argument("--codex-bin", default="codex", help="explicit trusted installed Codex CLI")
     run.add_argument("--allow-execute", action="store_true")
     supervise = ops.add_parser("supervise", help="supervise up to six local Codex workers without automatic retries")
     supervise.add_argument("mission_id", type=int)
@@ -323,6 +348,7 @@ def mission_parsers(sub):
     supervise.add_argument("--project-root", required=True)
     supervise.add_argument("--worktree-root", required=True)
     supervise.add_argument("--timeout", type=int, default=1800)
+    supervise.add_argument("--codex-bin", default="codex", help="explicit trusted installed Codex CLI")
     supervise.add_argument("--max-launches", type=int, default=100)
     supervise.add_argument("--allow-execute", action="store_true")
     supervise.add_argument("--allow-verify", action="store_true",
@@ -585,7 +611,35 @@ def main():
     sub.add_parser("status").set_defaults(fn=cmd_status)
     sub.add_parser("codex-hooks", help="print Codex hooks JSON with absolute paths").set_defaults(fn=cmd_codex_hooks)
 
+    from agenthq.policy_cli import parsers as policy_parsers
+    policy_parsers(sub)
+    from agenthq.review_cli import parsers as review_parsers
+    review_parsers(sub)
+    from agenthq.qa_cli import configure as qa_parsers
+    qa_parsers(sub)
+    from agenthq import registry_cli
+    registry_cli.configure(sub)
+    from agenthq.workspace_ops_cli import parsers as workspace_ops_parsers
+    workspace_ops_parsers(sub)
+    from agenthq import collab_cli
+    collab_cli.configure(sub)
+    from agenthq import workspace_cli
+    workspace_cli.configure(sub)
     mission_parsers(sub)
+    from agenthq import durable_cli
+    durable_cli.configure(sub)
+    from agenthq import p2_offline_cli
+    p2_offline_cli.configure(sub)
+    from agenthq import artifact_cli
+    artifact_cli.configure(sub)
+    from agenthq import agent_cli
+    agent_cli.configure(sub)
+    from agenthq import managed_instructions
+    managed_instructions.configure(sub)
+    from agenthq import immune_cli
+    immune_cli.configure(sub)
+    from agenthq import planner_cli
+    planner_cli.configure(sub)
     crash_lab_parsers(sub)
     security_gate_parsers(sub)
     visual_proof_parsers(sub)
@@ -695,10 +749,19 @@ def main():
 
     sub.add_parser("doctor", help="check the installation").set_defaults(fn=cmd_doctor)
 
+    from agenthq import sandbox_store
+    sandbox_store.configure(sub)
+    from agenthq import providers
+    providers.configure(sub)
+
     args = ap.parse_args()
+    if hasattr(args, "policy_handler"):
+        sys.exit(args.policy_handler(args))
     try:
+        if hasattr(args, "workspace_offline"):
+            sys.exit(args.workspace_offline(args))
         fn = getattr(args, "fn", None) or cmd_status
-        if fn in (cmd_install, cmd_codex_hooks, cmd_crash_lab, cmd_security_gate, cmd_visual_proof):
+        if fn in (providers.dispatch, sandbox_store.dispatch, cmd_install, cmd_codex_hooks, cmd_crash_lab, cmd_security_gate, cmd_visual_proof):
             return fn(None, args)
         conn = core.connect()
         try:

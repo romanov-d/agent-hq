@@ -6,25 +6,45 @@
 <link rel="stylesheet" href="/assets/base.css">
 <link rel="stylesheet" href="/assets/missions.css">
 <link rel="stylesheet" href="/assets/workspace.css">
+<link rel="stylesheet" href="/assets/workstream.css">
 <link rel="stylesheet" href="/assets/system.css">
+<link rel="stylesheet" href="/assets/pickers.css">
+<link rel="stylesheet" href="/assets/date-picker.css">
+<link rel="stylesheet" href="/assets/project-identity.css">
+<link rel="stylesheet" href="/assets/review.css">
+<link rel="stylesheet" href="/assets/runtime.css">
+<link rel="stylesheet" href="/assets/ecosystem.css">
+<link rel="stylesheet" href="/assets/workflow-builder.css">
+<link rel="stylesheet" href="/assets/appearance.css">
+<link rel="stylesheet" href="/assets/branding.css">
+<link rel="stylesheet" href="/assets/project-workspace.css">
+<link rel="stylesheet" href="/assets/project-materials.css">
+<link rel="stylesheet" href="/assets/portfolio.css">
+<link rel="stylesheet" href="/assets/project-analytics.css">
+<link rel="stylesheet" href="/assets/rules-library.css">
 </head>
 <body>
 <a class="skip-link" href="#app">Skip to content</a>
 <div class="wrap">
   <aside class="sidebar" id="sidebar" aria-label="Agent HQ navigation">
     <div class="sidebar-top">
-      <div class="logo"><span class="brand-mark" aria-hidden="true"></span><span>Agent HQ</span></div>
+      <div class="logo"><span class="brand-mark" data-brand-logo aria-hidden="true"></span><span class="shell-brand-name" data-brand-title>Agent HQ</span></div>
       <button type="button" class="icon-btn nav-close" id="nav-close" aria-label="Close navigation"></button>
     </div>
+    <img data-brand-banner hidden alt="" class="shell-brand-banner">
+    <div class="shell-project-container"><button type="button" class="shell-picker" id="shell-project" aria-label="Choose task board" title="Choose project and open Tasks"></button><select hidden id="shell-project-select" data-hq-picker data-hq-trigger="shell-project" data-hq-label="Open task board" data-hq-projects data-hq-search aria-label="Task board project"></select></div>
     <nav id="nav" aria-label="Main navigation"></nav>
     <div class="sidebar-foot">
+      <small class="shell-brand-attribution">Powered by Agent HQ</small>
       <button type="button" id="theme" class="theme-action" title="Switch color theme" aria-label="Theme"><span class="theme-icon" aria-hidden="true"></span><span class="theme-label">Theme</span></button>
       <div class="server-state" role="status" id="server-state"><i aria-hidden="true"></i><span>Connecting to local server</span></div>
     </div>
   </aside>
   <div class="stage" id="stage">
+    <header class="desktop-head" aria-label="Page context"><div class="shell-crumb"><span id="current-group">Workspace</span><span class="sep">/</span><span data-current-view>Overview</span></div><div class="shell-scope-label" id="shell-context" aria-live="polite"></div></header>
     <header class="mobile-head">
-      <div class="logo"><span class="brand-mark" aria-hidden="true"></span><span>Agent HQ</span></div>
+      <div class="logo"><span class="brand-mark" data-brand-logo aria-hidden="true"></span><span class="shell-brand-name" data-brand-title>Agent HQ</span></div>
+      <div class="mobile-context"><button type="button" class="shell-picker" id="mobile-project" aria-label="Choose task board" title="Choose project and open Tasks"></button><select hidden id="mobile-project-select" data-hq-picker data-hq-trigger="mobile-project" data-hq-label="Open task board" data-hq-projects data-hq-search aria-label="Task board project"></select></div>
       <button type="button" class="icon-btn" id="menu" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"></button>
     </header>
     <main id="app" tabindex="-1"><p class="muted shell-loading" role="status">Loading workspace…</p><noscript>Mission control and other Agent HQ views require JavaScript.</noscript></main>
@@ -35,7 +55,24 @@
 <script src="/assets/shell.js"></script>
 <script src="/assets/missions.js"></script>
 <script src="/assets/overview.js"></script>
+<script src="/assets/project-identity.js"></script>
+<script src="/assets/project-picker.js"></script>
+<script src="/assets/date-picker.js"></script>
 <script src="/assets/workspace.js"></script>
+<script src="/assets/workstream.js"></script>
+<script src="/assets/ledger.js"></script>
+<script src="/assets/registry.js"></script>
 <script src="/assets/system.js"></script>
+<script src="/assets/collab.js"></script>
+<script src="/assets/runtime.js"></script>
+<script src="/assets/ecosystem.js"></script>
+<script src="/assets/workflow-builder.js"></script>
+<script src="/assets/appearance.js"></script>
+<script src="/assets/project-analytics.js"></script>
+<script src="/assets/project-materials.js"></script>
+<script src="/assets/project-workspace.js"></script>
+<script src="/assets/portfolio.js"></script>
+<script src="/assets/rules-library.js"></script>
+<script src="/assets/branding.js"></script>
 <script src="/assets/start.js"></script>
 </body></html>

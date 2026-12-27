@@ -212,3 +212,166 @@
   .overview .ov-project-progress svg{display:none}
   .overview .ov-mission .tag{justify-self:end}
 }
+
+.mc .st-stale{color:var(--amber);background:var(--amber-soft)}
+.mc .run-choices{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}
+.mc .run-choices [aria-pressed="true"]{font-weight:700;color:var(--accent);background:var(--accent-soft)}
+.mc details[data-run-details] summary{cursor:pointer;padding:7px 0}
+
+.mc .proof-historical{box-shadow:inset 3px 0 var(--ink-3)}.mc .proof-historical b{color:inherit}
+
+.mc .provider-profile-label{color:var(--ink-3);font-size:12px;line-height:1.55;overflow-wrap:anywhere;margin:6px 0 12px;}
+.mc .plan-panel{margin-bottom:16px}
+.mc .plan-panel h3{margin:0;overflow-wrap:anywhere}
+.mc .plan-repos,.mc .plan-milestones{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.mc .plan-repos .record,.mc .plan-milestones .record{margin:0;padding:8px 10px;background:var(--bg);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.mc .plan-graph{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:7px;margin:12px 0}
+.mc .plan-node{width:100%;height:100%;text-align:left;overflow-wrap:anywhere;white-space:normal}
+.mc .plan-node[aria-pressed=true]{outline:1px solid var(--accent)}
+.mc .plan-node code{white-space:normal}
+
+/* DS-05 · workstream-first mission surface.
+   The overview rules above are intentionally left intact for the overview lane. */
+.mc{min-width:0}
+.mc .top{margin-bottom:16px;align-items:flex-end}
+.mc .top h1{font-size:24px;line-height:1.2;font-weight:650;letter-spacing:-.03em}
+.mc .page-description{font-size:12px;color:var(--ink-3)}
+.mc .tools .btn,.mc .tools select{min-height:var(--control-height);padding:var(--control-pad-y) var(--control-pad-x)}
+.mc .box{padding:14px 16px;border-radius:8px;min-width:0}
+.mc .sectionhead{margin-bottom:10px;gap:8px}
+.mc .sectionhead h2{font-size:14px;letter-spacing:-.01em;gap:7px}
+.mc .sectionhead h2 svg{width:16px;height:16px}
+.mc .btn{min-height:var(--control-height);padding:var(--control-pad-y) var(--control-pad-x);border-radius:6px;font-size:13px;font-weight:550}
+.mc .mhero{margin:0 0 12px;border-radius:8px;background:var(--panel)}
+.mc .hero-content{grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:16px;align-items:center;padding:15px 16px}
+.mc .hero-title h2{font-size:20px;line-height:1.22;margin:5px 0 7px;letter-spacing:-.02em}
+.mc .hero-title .hero-project{font-size:12px}
+.mc .gauge{background:none;padding:0;border-radius:0;gap:7px}
+.mc .gauge-label{font-size:12px;color:var(--ink-2)}
+.mc .gauge .strong{font-size:12px;font-variant-numeric:tabular-nums}
+.mc .track{height:5px}
+.mc .mission-metrics{display:flex;flex-wrap:wrap;gap:8px 20px;padding:10px 16px;background:var(--panel-2)}
+.mc .mission-stat{display:flex;align-items:baseline;gap:8px;font-size:12px;color:var(--ink-3)}
+.mc .mission-stat b{color:var(--ink);font-weight:620;font-variant-numeric:tabular-nums}
+.mc .mission-stat.attention b{color:var(--amber)}
+.mc .mission-stat.verified b{color:var(--green)}
+.mc .plan-panel{margin-bottom:12px}
+.mc .plan-panel h3{font-size:15px;font-weight:620}
+.mc .plan-panel p{margin:7px 0 9px}
+.mc .plan-repos,.mc .plan-milestones{gap:6px;margin:6px 0 10px}
+.mc .plan-repos .record,.mc .plan-milestones .record{background:var(--panel-2);border-radius:5px;padding:5px 8px;font-size:12px;line-height:1.35}
+.mc .plan-graph{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:5px;margin:10px 0;max-height:280px;overflow:auto;scrollbar-width:thin;padding:2px}
+.mc .plan-graph li{min-width:0}
+.mc .plan-node{padding:9px 10px;gap:5px;background:var(--panel-2);border-radius:5px}
+.mc .plan-node[aria-pressed=true]{outline:1px solid var(--accent);outline-offset:-1px;box-shadow:none;background:var(--accent-soft)}
+.mc .plan-node b{font-size:13px}
+.mc .plan-node .rowhead{gap:6px}
+.mc .workers{margin-bottom:12px}
+.mc .workergrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:6px}
+.mc .workergrid .worker{padding:9px 10px;gap:5px;border-radius:6px;background:var(--panel-2);min-width:0}
+.mc .workergrid .worker:hover,.mc .workergrid .worker[aria-pressed=true]{background:var(--accent-soft);box-shadow:none}
+.mc .workergrid .worker .who,.mc .worker-task{font-size:13px}
+.mc .lease-note{margin-top:8px;font-size:11.5px}
+.mc .mcols{grid-template-columns:minmax(0,1fr) minmax(0,1.18fr);gap:12px;grid-template-areas:"queue inspector" "history inspector"}
+.mc .mqueue,.mc .timeline{background:var(--panel)}
+.mc .inspector{background:var(--panel);padding:16px 18px;scroll-margin-top:16px}
+.mc .mission-filters{display:flex;align-items:center;gap:3px;flex-wrap:wrap;margin:0 0 10px}
+.mc .mission-filter{min-height:var(--control-height-sm);display:inline-flex;align-items:center;gap:5px;padding:6px var(--control-pad-x);border-radius:5px;font-size:12px;color:var(--ink-2)}
+.mc .mission-filter span{font-size:11px;color:var(--ink-3)}
+.mc .mission-filter:hover{background:var(--hover);color:var(--ink)}
+.mc .mission-filter[aria-pressed=true]{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.mc .mission-filter[aria-pressed=true] span{color:inherit}
+.mc .queue{gap:10px}
+.mc .task-group{display:grid;gap:2px;min-width:0}
+.mc .task-group-label{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px;border-radius:5px;background:var(--panel-2);color:var(--ink-2);font-size:12px;font-weight:600}
+.mc .task-group-label small{font-size:11px;color:var(--ink-3)}
+.mc .mrow{position:relative;grid-template-columns:minmax(0,1fr) auto;gap:9px;padding:8px 10px;min-height:58px;border-radius:6px}
+.mc .mrow+.mrow:before{display:none}
+.mc .mrow:not(.selected):hover{background:var(--hover)}
+.mc .mrow.selected{background:var(--accent-soft);box-shadow:none}
+.mc .mrow.selected:after{position:absolute;inset:5px auto 5px 0;content:"";width:2px;background:var(--accent);border-radius:2px}
+.mc .mrow-main{min-width:0}
+.mc .mrow strong{font-size:13px;font-weight:610;line-height:1.35}
+.mc .mrow .small{font-size:11.5px;line-height:1.3;margin-top:3px}
+.mc .mrow .tag{font-size:11.5px;padding:4px 6px}
+.mc .tag{padding:4px 7px}
+.mc .mission-back{display:none}
+.mc .inspect-title{margin:0 0 7px}
+.mc .inspector h3{font-size:20px;font-weight:620;letter-spacing:-.02em}
+.mc .inspector .chunk{margin-top:16px;padding:0;border:0}
+.mc .inspector .chunk h4{font-size:13.5px}
+.mc .inspector .chunk .rowhead + .small{margin-top:7px}
+.mc .inspector .recovery-panel{padding:11px 12px}
+.mc .provider-profile-label{margin:6px 0 10px}
+.mc .checkpoint-bar{margin-top:12px;margin-bottom:12px;padding:10px 12px;background:var(--panel-2);border-radius:7px}
+.mc .checkpoint-label{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.mc .checkpoint-label code{font-size:12px}
+.mc .checkpoint-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px}
+.mc .review-action,.mc .review-inline{display:inline-flex;align-items:center;gap:6px;padding:var(--control-pad-y) var(--control-pad-x);min-height:var(--control-height-sm);border-radius:6px;color:var(--ink-2);font-size:12.5px;font-weight:560;text-decoration:none;background:var(--panel);line-height:1.35}
+.mc .review-action:hover,.mc .review-inline:hover,.mc .review-action:focus-visible,.mc .review-inline:focus-visible{background:var(--hover);color:var(--ink);text-decoration:none}
+.mc .review-inline{margin:8px 0 0;max-width:100%;overflow-wrap:anywhere}
+.mc .inspector .record-detail{overflow-wrap:anywhere;line-height:1.45}
+.mc .record.attempt{margin-top:8px;padding:9px 10px;background:var(--panel-2);border-radius:6px}
+.mc .run-choices{margin:9px 0 7px;gap:6px}
+.mc details[data-run-details] summary{font-size:12.5px;padding:var(--control-pad-y) var(--control-pad-x);min-height:var(--control-height-sm);background:var(--panel-2);border-radius:6px;cursor:pointer}
+.mc details[data-run-details] summary:hover{background:var(--hover)}
+.mc .proof{padding:10px 12px;border-radius:6px;margin-top:9px;box-shadow:none}
+.mc .proof .small{font-size:11.5px}
+.mc .result-check{padding-top:7px}
+.mc .proof-pass{border-left:2px solid var(--green)}
+.mc .proof-fail{border-left:2px solid var(--red)}
+.mc .proof-historical{border-left:2px solid var(--ink-3)}
+.mc .event{padding:7px 0;line-height:1.4}
+.mc .event:not(:last-child):before{top:15px;bottom:-10px}
+.mc .timeline .btn{margin-top:8px}
+.mc .zero{padding:12px 2px;font-size:12.5px;line-height:1.4}
+@media(max-width:1100px){
+  .mc .mcols{grid-template-columns:minmax(0,1fr);grid-template-areas:"queue" "inspector" "history";gap:12px}
+  .mc .mission-back{display:inline-flex;align-items:center;gap:6px;min-height:var(--control-height);padding:var(--control-pad-y) var(--control-pad-x);border-radius:6px;color:var(--ink-2);margin-bottom:12px;background:var(--panel-2)}
+  .mc .mission-back:hover{background:var(--hover)}
+  .mc .mission-back svg{transform:rotate(180deg)}
+}
+@media(max-width:700px){
+  .mc .hero-content{grid-template-columns:minmax(0,1fr);gap:12px}
+  .mc .top h1{font-size:22px}
+  .mc .box,.mc .inspector{padding:12px}
+  .mc .hero-content,.mc .mission-metrics{padding:12px}
+  .mc .mission-metrics{gap:8px 16px}
+  .mc .plan-graph{grid-template-columns:minmax(0,1fr);max-height:245px}
+  .mc .workergrid{grid-template-columns:minmax(0,1fr)}
+  .mc button,.mc select,.mc .btn,.mc .review-action,.mc .review-inline,.mc details[data-run-details] summary{min-height:44px}
+  .mc .tools select{font-size:16px;max-width:100%}
+  .mc .mrow{min-height:64px}
+}
+@media(max-width:380px){
+  .mc .mrow{grid-template-columns:minmax(0,1fr);gap:5px;padding:8px}
+  .mc .mrow .tag{justify-self:start}
+  .mc .checkpoint-actions{gap:6px}
+  .mc .checkpoint-bar{padding:9px 10px}
+}
+/* Supporting plan, claims and timeline live below the actionable queue, not
+   above the primary decision. The selected inspector starts near the title. */
+.mc .mission-ledger{grid-area:history;display:grid;gap:12px;min-width:0}
+.mc .mission-ledger .plan-panel,.mc .mission-ledger .workers{margin-bottom:0}
+.mc .mission-ledger .plan-graph{grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr))}
+@media(max-width:700px){.mc .mission-ledger .plan-graph{grid-template-columns:minmax(0,1fr)}}
+.mc .mission-ledger{grid-template-columns:minmax(0,1fr);align-content:start}
+.mc .mission-ledger>.timeline{grid-area:auto}
+/* Shared picker button should not stretch a desktop action bar. */
+.mc .tools>.hq-picker-trigger,.mc .plan-panel .rowhead>.hq-picker-trigger{width:clamp(170px,25vw,280px);max-width:100%;flex:0 1 auto;min-width:0}
+@media(max-width:700px){.mc .tools>.hq-picker-trigger,.mc .plan-panel .rowhead>.hq-picker-trigger{width:100%}}
+/* A narrow-layout drill-down scrolls below the sticky shell, never flush
+   against it. The desktop two-column inspector keeps its smaller margin. */
+@media(max-width:1100px){.mc .inspector{scroll-margin-top:52px}}
+
+.mc .mission-edit-form{display:grid;gap:12px;margin:0 0 14px;max-width:660px;background:var(--panel);min-width:0}
+.mc .mission-edit-form h2,.mc .mission-edit-form h3{margin:0;font-size:16px}
+.mc .mission-edit-form label{display:grid;gap:5px;font-size:12px;color:var(--ink-2);font-weight:600}
+.mc .mission-edit-form input:not([type=checkbox]),.mc .mission-edit-form textarea,.mc .mission-edit-form select{width:100%;min-height:38px;max-width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);color:var(--ink);font:inherit;box-sizing:border-box}
+.mc .mission-edit-form textarea{resize:vertical}
+.mc .mission-edit-form label.mission-check{display:flex;align-items:center;gap:8px}
+.mc .mission-form-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mc .mission-task-form{padding:10px;background:var(--panel-2);border-radius:6px;margin:8px 0}
+.mc .mission-task-form input:not([type=checkbox]),.mc .mission-task-form textarea{background:var(--panel)}
+@media(max-width:800px){.mc .mission-edit-form input:not([type=checkbox]),.mc .mission-edit-form textarea,.mc .mission-edit-form select{min-height:44px;font-size:16px}.mc .mission-form-actions .btn{min-height:44px}}
+.mc .mission-scope-label{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;background:var(--panel-2);border-radius:6px;color:var(--ink-2);font-size:13px;overflow-wrap:anywhere;max-width:100%}

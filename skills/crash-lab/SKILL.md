@@ -1,6 +1,6 @@
 ---
 name: crash-lab
-description: Rehearse a change to a shared API or library against its downstream consumers, including a partial rollout, migration, or rollback. Use when a producer passes its own tests but consumer compatibility is uncertain, or when the user asks for an executable compatibility matrix across local Git revisions.
+description: Rehearse shared API or library changes across Git revisions when downstream consumers may break. Test partial rollout, migration and rollback compatibility.
 ---
 
 # Crash Lab

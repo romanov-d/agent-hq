@@ -1,0 +1,33 @@
+# Optional isolated self-host package. Intentionally NOT a public web service.
+# The dashboard binds to container loopback. Use container exec for a local
+# smoke test, or the separately provisioned authenticated host service.
+services:
+  workspace:
+    image: ${AGENTHQ_IMAGE:?Choose an already-built, reviewed local Agent HQ image}
+    pull_policy: never
+    network_mode: none
+    user: "10001:10001"
+    init: true
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 64
+    mem_limit: 512m
+    cpus: 1.0
+    restart: "no"
+    tmpfs:
+      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
+    volumes:
+      - workspace:/var/lib/agenthq
+      - archives:/var/lib/agenthq-archives
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; r=urllib.request.urlopen('http://127.0.0.1:7788/api/state', timeout=3); assert r.status==200; r.close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+volumes:
+  workspace:
+  archives:

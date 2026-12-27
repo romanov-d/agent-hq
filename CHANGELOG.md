@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.0 — 2026-12-27
+
+- Open the local browser dashboard with `python3 -I bin/agent-hq ui` or the macOS source launcher.
+- Inspect Human Simulator, Agent Proof, Agent Immune and Anti-Slop evidence in Projects → Proof. Crash Lab follows the selected project, including supported linked Git worktrees.
+- Run Evaluation Lab locally on 15 synthetic cases. Compare two rule sets, inspect failures and repeat the holdout checks without a model key.
+- Attach screenshots to project materials, review workflow drafts and explore 13 updated skills.
+- Improve process cleanup checks on macOS and preserve errors when group ownership cannot be confirmed.
+
+Before upgrading, stop writers and test a restore of your database and project images using the [backup guide](docs/self-hosting.md). Native installers are outside this source release.
+
 ## 0.6.0 — 2026-12-25
 
 - Add optional Security Gate with actual, scoped Gitleaks, Semgrep CE and OSV-Scanner observations against pinned Git snapshots; incomplete scans do not pass.

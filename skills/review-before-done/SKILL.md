@@ -1,6 +1,6 @@
 ---
 name: review-before-done
-description: Review your own change as if a stranger wrote it, before saying "done", committing, or opening a pull request. Use at the end of any task that changed code, and when the user asks to review a diff.
+description: Review a code diff before committing, opening a pull request or reporting completion. Check regressions, missing tests and unsupported claims.
 ---
 
 # Review before done

@@ -1,6 +1,6 @@
 ---
 name: agent-hq
-description: Working protocol for Agent HQ - use whenever starting work in a project, when the user asks for any work (record it as a task first), when finishing a chunk of work (write a result entry), or when blocked on the user. Also use when the user asks what is going on across their projects, what is overdue, or where something was left off.
+description: Use Agent HQ to resume a registered project, track authorized tasks, capture handoffs or find overdue work. Apply to project work with an active HQ binding or explicit tracking request.
 ---
 
 # Agent HQ protocol
@@ -28,7 +28,7 @@ The operator uses the CLI for installation, administrative actions and verificat
 
 1. **Start**: the SessionStart hook already printed the briefing. If it did not,
    call `briefing`. Read it before opening files.
-2. **User asks for work**: call `task_add` right away, before doing the work.
+2. **User asks for work**: reuse the matching task from the briefing. Call `task_add` for newly requested work only.
    Record only user-authorized work. More than one step? Add subtasks with `parent_id`.
    Put context and the acceptance criterion in `body` - write the criterion
    before the code, it is how you know when to stop.

@@ -10,7 +10,11 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import textwrap
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from agenthq import bundled_git, owned_lifecycle
 
 
 # Shared implementation; later variants change only the response schema.
@@ -116,6 +120,7 @@ def _git(repo, *args):
     # Use only the disposable local repository, even when called with Git-specific
     # environment variables or a custom global Git configuration.
     env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    runtime=bundled_git.resolve();env=bundled_git.environment(env,runtime)
     env.update(
         GIT_CONFIG_NOSYSTEM="1",
         GIT_CONFIG_GLOBAL=os.devnull,
@@ -124,10 +129,10 @@ def _git(repo, *args):
         GIT_COMMITTER_DATE="2024-01-01T00:00:00+00:00",
     )
     return subprocess.check_output(
-        ["git", "-c", "core.hooksPath=" + os.devnull,
+        [runtime.binary if runtime else "git", "-c", "core.hooksPath=" + os.devnull,
          "-c", "commit.gpgSign=false", "-c", "user.name=Crash Lab Fixture",
          "-c", "user.email=fixture@localhost", "-C", str(repo), *args],
-        env=env, stderr=subprocess.STDOUT, text=True, timeout=30,
+        env=env, stderr=subprocess.PIPE if runtime else subprocess.STDOUT, text=True, timeout=30,
     ).strip()
 
 
@@ -146,7 +151,7 @@ def _commit(repo, message, files):
     return _git(repo, "rev-parse", "HEAD")
 
 
-def create_fixture(root: Path) -> Path:
+def create_fixture(root: Path, *, finite_scope=False):
     """Create the disposable three-repository fixture; return its v1 manifest.
 
     The selected directory may exist, but none of the fixture's output names may
@@ -225,6 +230,14 @@ def create_fixture(root: Path) -> Path:
     with path.open("x", encoding="utf-8") as handle:
         json.dump(manifest, handle, indent=2)
         handle.write("\n")
+    if finite_scope:
+        trees={producer_base:{"parcel_quote.py":_LIBRARY+_BASE_RESPONSE,"smoke.py":_SMOKE_BASE},
+               producer_head:{"parcel_quote.py":_LIBRARY+_HEAD_RESPONSE,"smoke.py":_SMOKE_HEAD},
+               producer_compatible:{"parcel_quote.py":_LIBRARY+_COMPATIBLE_RESPONSE,"smoke.py":_SMOKE_COMPATIBLE},
+               checkout_base:{"check.py":_CHECKOUT_BASE},checkout_head:{"check.py":_CHECKOUT_HEAD},
+               reporting_base:{"check.py":_REPORTING}}
+        trees={sha:{name:textwrap.dedent(body) for name,body in files.items()} for sha,files in trees.items()}
+        return path,owned_lifecycle.crash_fixture_authority(root,path,trees)
     return path
 
 

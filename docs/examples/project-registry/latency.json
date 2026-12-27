@@ -1,0 +1,14 @@
+{
+  "scope": "synthetic warm local inspect; two projects, no network or model",
+  "os": "Darwin",
+  "machine": "arm64",
+  "python": "3.15.2",
+  "result": {
+    "samples": 30,
+    "median_ms": 1.32,
+    "p95_ms": 1.515,
+    "budget_ms": 750,
+    "within_budget": true
+  },
+  "negative_control_rejected": true
+}

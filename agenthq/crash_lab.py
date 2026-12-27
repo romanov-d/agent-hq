@@ -21,7 +21,7 @@ import time
 import unicodedata
 from pathlib import Path
 
-from . import proof
+from . import bundled_git, proof, owned_lifecycle
 
 
 class CrashLabError(ValueError):
@@ -60,14 +60,20 @@ def _digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def _runtime():
+    try:return bundled_git.resolve()
+    except bundled_git.BundleError as exc:raise CrashLabError(str(exc)) from None
+
+
 def _env(home):
-    return {
+    base={
         "PATH": os.defpath, "HOME": str(home), "TMPDIR": str(home),
         "LC_ALL": "C", "GIT_CONFIG_NOSYSTEM": "1",
         "GIT_CONFIG_GLOBAL": os.devnull, "GIT_NO_REPLACE_OBJECTS": "1",
         "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0",
         "GIT_ALLOW_PROTOCOL": "", "GIT_NO_LAZY_FETCH": "1",
     }
+    return bundled_git.environment(base,_runtime())
 
 
 def _pairs(items):
@@ -233,6 +239,8 @@ def _run(argv, cwd, env, input_data, budget, *, timeout, limit):
     with tempfile.TemporaryFile(dir=env["TMPDIR"]) as channel:
         channel.write(input_data)
         channel.seek(0)
+        try:owned_lifecycle.child_preflight()
+        except owned_lifecycle.LifecycleError as exc:raise CrashLabError(str(exc)) from None
         try:
             proc = subprocess.Popen(
                 argv, cwd=str(cwd), env=env, stdin=channel,
@@ -245,82 +253,90 @@ def _run(argv, cwd, env, input_data, budget, *, timeout, limit):
                 "stdout_bytes": 0, "stderr_bytes": 0, "stdout_sha256": _digest(b""),
                 "stderr_sha256": _digest(b""), "duration_ms": 0,
             }, "could not start process"
+        exit_code=None;exit_scope=None;exit_observed=False
+        pipes=(proc.stdout,proc.stderr)
+        def close_pipes():
+            failure=False
+            for pipe in pipes:
+                if not pipe.closed:
+                    try:pipe.close()
+                    except OSError:failure=True
+            if failure:raise CrashLabError("probe output channel cleanup unconfirmed")
         try:
             with selectors.DefaultSelector() as selector:
-                selector.register(proc.stdout, selectors.EVENT_READ, out)
-                selector.register(proc.stderr, selectors.EVENT_READ, err)
-                while selector.get_map() or proc.poll() is None:
+                selector.register(proc.stdout,selectors.EVENT_READ,out)
+                selector.register(proc.stderr,selectors.EVENT_READ,err)
+                while selector.get_map():
                     budget.check()
-                    left = started + timeout - time.monotonic()
-                    if left <= 0:
-                        timed_out = True
-                        break
-                    wait = budget.interval(left)
-                    if not selector.get_map():
-                        try:
-                            proc.wait(timeout=wait)
-                        except subprocess.TimeoutExpired:
-                            continue
-                        break
-                    for event, _ in selector.select(wait):
-                        remaining = limit - len(out) - len(err)
-                        chunk = os.read(event.fd, min(65536, remaining + 1))
+                    left=started+timeout-time.monotonic()
+                    if left<=0:timed_out=True;break
+                    for event,_ in selector.select(budget.interval(left)):
+                        budget.check()
+                        if started+timeout-time.monotonic()<=0:timed_out=True;break
+                        remaining=limit-len(out)-len(err)
+                        chunk=os.read(event.fd,min(65536,remaining+1))
                         if not chunk:
-                            drained += 1
-                            selector.unregister(event.fileobj)
-                            continue
+                            selector.unregister(event.fileobj);continue
                         event.data.extend(chunk)
-                        if len(out) + len(err) > limit:
-                            truncated = True
-                            break
-                    if truncated:
+                        if len(out)+len(err)>limit:
+                            truncated=True;break
+                    if timed_out or truncated:break
+                drained=not selector.get_map()
+            if drained and not (timed_out or truncated):
+                while True:
+                    budget.check()
+                    left=started+timeout-time.monotonic()
+                    if left<=0:timed_out=True;break
+                    observed=owned_lifecycle.peek_exit(proc)
+                    if observed is not None:
+                        exit_observed=True
+                        exit_code=owned_lifecycle.reap_exit(proc,observed,max(0,left))
+                        exit_scope="finite_direct_eof" if budget.finite else "direct_child_eof"
                         break
+                    time.sleep(min(.05,budget.interval(left)))
         finally:
-            # Only the new process group is signaled; cleanup also happens on
-            # KeyboardInterrupt or budget cancellation.
-            done = proc.poll() is not None
+            prior=sys.exc_info()[1]
             try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except (ProcessLookupError, PermissionError):
-                if not (done and drained == 2):
-                    cleanup_uncertain = True
+                if exit_code is None:
+                    if exit_observed or isinstance(prior,owned_lifecycle.LifecycleError):
+                        raise CrashLabError("direct probe identity or reap unconfirmed") from prior
+                    if budget.finite:
+                        try:close_pipes()
+                        finally:
+                            try:
+                                code=owned_lifecycle.wait_exit(proc,2)
+                                owned_lifecycle.reap_exit(proc,code,2)
+                            except (OSError,ValueError,subprocess.SubprocessError):pass
+                        raise CrashLabError("finite synthetic probe cleanup incomplete")
                     try:
-                        if proc.poll() is None:
-                            proc.kill()
-                    except OSError:
-                        pass
-            finally:
-                proc.stdout.close()
-                proc.stderr.close()
-                try:
-                    proc.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    cleanup_uncertain = True
+                        exit_code=owned_lifecycle.stop_group(proc)
+                        exit_scope="owned_group_signal"
+                    except (ValueError,OSError,subprocess.SubprocessError) as exc:
+                        raise CrashLabError("owned probe process-group cleanup unconfirmed") from exc
+            finally:close_pipes()
     budget.check()
     evidence = {
-        "exit_code": proc.returncode, "timed_out": timed_out,
+        "exit_code": exit_code, "timed_out": timed_out,
         "output_truncated": truncated,
         "stdout_bytes": len(out), "stderr_bytes": len(err),
         "stdout_sha256": _digest(out), "stderr_sha256": _digest(err),
-        "duration_ms": int((time.monotonic() - started) * 1000),
+        "duration_ms": int((time.monotonic() - started) * 1000),"exit_scope":exit_scope,
     }
-    if cleanup_uncertain:
-        # Never continue executing code if cleanup is uncertain.
-        raise CrashLabError("process-group cleanup could not be confirmed")
     reason = (
         "process timed out" if timed_out else
         "process output exceeded limit" if truncated else
-        "process exited nonzero" if proc.returncode != 0 else None
+        "process exited nonzero" if exit_code != 0 else None
     )
     return bytes(out), evidence, reason
 
 
 def _git(repo, env, budget, *args, limit=_GIT_LIMIT):
-    if not _GIT:
+    runtime=_runtime();git=runtime.binary if runtime else _GIT
+    if not git:
         raise CrashLabError("Git is not installed")
-    argv = [_GIT, "--no-pager", "-c", "core.fsmonitor=false",
+    argv = [git, "--no-pager", "-c", "core.fsmonitor=false",
             "-c", "core.hooksPath=" + os.devnull, *args]
-    out, _, reason = _run(argv, repo, env, b"", budget,
+    out, _, reason = _run(argv, repo, bundled_git.environment(env,runtime), b"", budget,
                           timeout=_GIT_TIMEOUT, limit=limit)
     if reason:
         raise CrashLabError("local Git " + args[0] + " failed: " + reason)
@@ -424,6 +440,9 @@ def _prepare(spec, workspace, env, budget, count):
         sha = _pin(spec["repo"], ref, env, budget)
         path = workspace / ("snapshot-%d-%s" % (count, variant))
         _extract(spec["repo"], sha, path, env, budget)
+        if budget.finite:
+            try:budget.finite_fixture.snapshot(sha,path)
+            except (OSError,ValueError) as exc:raise CrashLabError("finite synthetic snapshot changed") from exc
         _probe_path(path, spec["script"])
         snapshots[variant] = (sha, path)
     return snapshots
@@ -464,7 +483,20 @@ def _case_result(case, producer_tree, consumer_tree, script, workspace, budget):
 
 
 def _run_manifest(manifest_path, budget):
+    if budget.finite_fixture is not None:
+        try:
+            path=Path(manifest_path)
+            if path!=budget.finite_fixture.manifest or path.resolve()!=path:
+                raise ValueError("path")
+            with path.open("rb") as stream:raw=stream.read(_MANIFEST_LIMIT+1)
+            if len(raw)>_MANIFEST_LIMIT or _digest(raw)!=budget.finite_fixture.digest:
+                raise ValueError("digest")
+        except (OSError,ValueError) as exc:raise CrashLabError("finite synthetic manifest changed") from exc
     title, source, producer, consumers, manifest_hash = _load(manifest_path)
+    if budget.finite_fixture is not None:
+        try:budget.finite_fixture.validate(manifest_path,producer,consumers,manifest_hash)
+        except (OSError,ValueError) as exc:raise CrashLabError("finite synthetic fixture scope changed") from exc
+        budget.finite=True
     report = {"schema": 1, "title": title, "source": source, "manifest_sha256": manifest_hash,
               "producer_checks": [], "rows": []}
     with tempfile.TemporaryDirectory(prefix="agent-hq-crash-lab-") as directory:
@@ -510,7 +542,7 @@ def _run_manifest(manifest_path, budget):
     return report
 
 
-def run_manifest(manifest_path, *, allow_execute=False):
+def run_manifest(manifest_path, *, allow_execute=False, finite_fixture=None):
     """Rehearse local Python probes with explicit opt-in; return JSON evidence.
 
     Each invocation runs locally and independently on fresh, bounded snapshots.
@@ -523,7 +555,9 @@ def run_manifest(manifest_path, *, allow_execute=False):
         raise CrashLabError("explicit permission to execute trusted local probes is required")
     if os.name != "posix":
         raise CrashLabError("Crash Lab requires macOS or Linux")
-    budget = proof._Budget(deadline=time.monotonic() + _TOTAL_TIMEOUT)
+    if finite_fixture is not None and type(finite_fixture) is not owned_lifecycle.CrashFixtureAuthority:
+        raise CrashLabError("explicit built-in finite Crash Lab fixture required")
+    budget = proof._Budget(deadline=time.monotonic() + _TOTAL_TIMEOUT,finite_fixture=finite_fixture)
     try:
         with proof._manual_signals(budget):
             return _run_manifest(manifest_path, budget)

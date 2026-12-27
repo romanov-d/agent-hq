@@ -1,6 +1,6 @@
 # Dashboard
 
-The dashboard is a local workspace with thirteen views. It is not a hosted account manager, model provider, or terminal execution endpoint. Open from a trusted checkout:
+The dashboard is a local workspace. It is not a hosted account manager, model provider, or terminal execution endpoint. Open from a trusted checkout:
 
 ```sh
 bin/agent-hq ui
@@ -23,6 +23,7 @@ Visit `http://127.0.0.1:7788`. The browser shows stored data and definitions ret
 | Overview | Recorded mission verification, attention queue, project activity and recent sessions |
 | Missions | Task queue, pinned checkpoints, attempts, recorded claims and independent test evidence |
 | Projects | Registered local repositories, task statistics, journal and project details |
+| [Portfolio](project-portfolio-ui.md) | Compare selected projects and browser-local collections without double-counting overlapping groups |
 | Tasks | Editable board/list, filters, assignees, due dates, priorities and subtasks |
 | Agents | Recorded session history, not active process monitoring, model access or billing |
 | Journal | Recorded results, decisions, blockers and notes with project/kind filtering |
@@ -36,7 +37,7 @@ Visit `http://127.0.0.1:7788`. The browser shows stored data and definitions ret
 
 ### Mission control
 
-Missions separate a task's status, an individual attempt's checkpoint and the independent evidence on that exact commit. An expired lease can be recorded as interrupted. A valid lease is not proof that the worker is still running. Requeue never launches a new worker. Start a trusted run or verification explicitly with the CLI from your chosen project; the [README](../README.md#run-a-mission) includes the commands.
+Missions separate a task's status, an individual attempt's checkpoint and the independent evidence on that exact commit. Historical passes are audit history, not current proof; exported handoffs preserve the raw result and mark `historical` / `proof_current` explicitly. Mission verification covers declared task checks, not optional Review Packet security, visual and crash requirements. See [the review packet](review-packet.md). An expired lease can be recorded as interrupted. A valid lease is not proof that the worker is still running. Requeue never launches a new worker. Start a trusted run or verification explicitly with the CLI from your chosen project; the [README](../README.md#run-a-mission) includes the commands.
 
 ![Mission control with the synthetic recovery example](img/mission-dark-public-v06.png)
 
@@ -57,7 +58,7 @@ Register a project from its Git root with `agent-hq p add .` or use `bin/agent-h
 | View | What is actually exposed |
 |---|---|
 | Capabilities | A map of the local runtime, actual bundled MCP tool declarations and lifecycle hook definitions |
-| Skills | The eight shipped guidance files, with readable instructions |
+| Skills | Bundled guidance files, with readable instructions and scoped registry metadata |
 | Access | Local presence checks for Python, Git, the SQLite database, Codex CLI on the server PATH and the managed installer receipt |
 | Crash Lab | A recorded historical MarkupSafe/Jinja compatibility report, with inspectable matrix cells and observed input/expected/output values |
 | Security Gate | Recorded actual scanner observations against synthetic pinned commits, including evidence of findings and incomplete status |
@@ -92,6 +93,16 @@ The optional toolchain views display recorded synthetic observations, not a fres
 ![Recorded Visual Proof results](img/dashboard-visual-proof-public-v06.png)
 
 The browser may copy commands for review but never executes them. Run the separate [Security Gate CLI](security-gate.md), [Visual Proof CLI](visual-proof.md) and, if desired, the [manual browser MCP smoke](toolchain-mcp.md) in a trusted, isolated environment. The optional packages are not installed or configured by the dashboard.
+
+## Engineering (P3 candidate)
+
+These are actual local read surfaces using a synthetic workspace produced by `demo/ecosystem_demo.py`, not mocked counters or remote provider access.
+
+![Local workflow builder with actual scoped package references and reviewed draft](img/dashboard-workflow-p3.png)
+
+![Measured historical deterministic evaluation garden](img/dashboard-evaluation-p3.png)
+
+[Mobile source-linked artifacts](img/dashboard-artifacts-mobile-p3.png). The editor validates current package references and the DAG but never installs or executes a third-party package. Evaluation displays exact measured offline rule results with unknown provider cost, not generic model improvements. Proof exchange, routing, release and delivery receipts retain explicit source and authority boundaries.
 
 ## Visual system
 

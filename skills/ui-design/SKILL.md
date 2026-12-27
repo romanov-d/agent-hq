@@ -1,6 +1,6 @@
 ---
 name: ui-design
-description: Design, implement and verify polished interfaces. Use for new or revised web and native UI, design-system work, Figma handoff, responsive layout, visual regression or a request to eliminate generic-looking design.
+description: Design or revise web and native interfaces. Use for responsive layout, visual hierarchy, design systems, Figma handoff and visual regression checks.
 ---
 
 # UI design

@@ -1,12 +1,11 @@
 ---
 name: ship-checklist
-description: Checklist for deploying or releasing - to production, staging, an app store or a package registry. Use when the user says deploy, ship, release, publish, go live, push to prod, or submit a build, and before any irreversible step.
+description: Check release readiness, deployment and rollback for staging, production, app stores or package registries. A readiness review alone grants no permission to publish.
 ---
 
 # Ship checklist
 
-Deploys are where small mistakes become outages. Go through this in order; stop at the
-first item that fails.
+For a readiness review, report unresolved checks without deploying. For an authorized release, confirm the target and capture the current version before making changes. If a deployment times out, inspect its live status before any retry.
 
 ## Before
 

@@ -20,7 +20,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import core
+from . import bundled_git, core, owned_lifecycle
 
 
 class ProofError(ValueError):
@@ -47,21 +47,33 @@ sys.exit(0 if ok else 1)
 """
 
 
+def _runtime():
+    try:return bundled_git.resolve()
+    except bundled_git.BundleError as exc:raise ProofError(str(exc)) from None
+
+
+def git_available():
+    return bool(_runtime() or _GIT)
+
+
 def _env(home):
-    return {"PATH": os.defpath, "HOME": home, "TMPDIR": home, "LC_ALL": "C",
+    base={"PATH": os.defpath, "HOME": home, "TMPDIR": home, "LC_ALL": "C",
             "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
             "GIT_NO_REPLACE_OBJECTS": "1", "GIT_TERMINAL_PROMPT": "0",
             "GIT_OPTIONAL_LOCKS": "0", "GIT_ALLOW_PROTOCOL": ""}
+    return bundled_git.environment(base,_runtime())
 
 
 class _Budget:
-    def __init__(self, cancel_event=None, deadline=None):
+    def __init__(self, cancel_event=None, deadline=None, finite_fixture=None):
         if deadline is not None and (type(deadline) not in (int, float) or not math.isfinite(deadline)):
             raise ProofError("deadline must be a finite monotonic time")
         self.cancel_event = cancel_event
         self.deadline = deadline
         self.signalled = False
         self.watch_signals = False
+        self.finite_fixture=finite_fixture
+        self.finite=False
 
     def check(self):
         if self.signalled or (self.cancel_event is not None and self.cancel_event.is_set()):
@@ -99,10 +111,20 @@ def _manual_signals(budget):
             signal.signal(signum, handler)
 
 
-def _run(argv, cwd, env, timeout, limit, retain=False, completion=None, budget=None):
-    """Drain a pipe incrementally. Never buffer external output beyond limit."""
+def _run(argv, cwd, env, timeout, limit, retain=False, completion=None, budget=None,
+         separate_stderr=False):
+    """Drain bounded output incrementally; optionally retain only precise stdout.
+
+    Normal check observations retain the existing merged-output behavior.
+    Git metadata reads drain a separate stderr pipe so diagnostics cannot
+    corrupt the parsed byte stream. Both streams count toward one limit and
+    the observation digest (in observed drain order, not process write order).
+    A nonzero exit, timeout, truncation or uncertain cleanup still fails.
+    """
     budget = budget or _Budget()
     budget.check()
+    try:owned_lifecycle.child_preflight()
+    except owned_lifecycle.LifecycleError as exc:raise ProofError(str(exc)) from None
     start = time.monotonic()
     size = 0
     digest = hashlib.sha256()
@@ -110,69 +132,80 @@ def _run(argv, cwd, env, timeout, limit, retain=False, completion=None, budget=N
     truncated = timed_out = False
     try:
         proc = subprocess.Popen(argv, cwd=str(cwd), env=env, stdin=subprocess.DEVNULL,
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE if separate_stderr else subprocess.STDOUT,
                                 close_fds=True, start_new_session=True,
                                 pass_fds=(completion.fileno(),) if completion else ())
     except OSError:
         raise ProofError("proof process could not start") from None
-    cleanup_uncertain = False
     drained = False
+    exit_code=None;exit_scope=None;exit_observed=False
+    pipes=(proc.stdout,proc.stderr) if separate_stderr else (proc.stdout,)
+    def close_pipes():
+        failure=False
+        for pipe in pipes:
+            if not pipe.closed:
+                try:pipe.close()
+                except OSError:failure=True
+        if failure:raise ProofError("proof output channel cleanup unconfirmed")
     try:
         with selectors.DefaultSelector() as selector:
-            selector.register(proc.stdout, selectors.EVENT_READ)
-            while selector.get_map() or proc.poll() is None:
+            for pipe in pipes:selector.register(pipe, selectors.EVENT_READ)
+            while selector.get_map():
                 budget.check()
-                left = start + timeout - time.monotonic()
-                if left <= 0:
-                    timed_out = True
+                left=start+timeout-time.monotonic()
+                if left<=0:timed_out=True;break
+                for key,_ in selector.select(budget.interval(left)):
+                    budget.check()
+                    if start+timeout-time.monotonic()<=0:timed_out=True;break
+                    pipe=key.fileobj
+                    block=os.read(pipe.fileno(),min(65536,limit-size+1))
+                    if not block:
+                        selector.unregister(pipe);continue
+                    size+=len(block);digest.update(block)
+                    if size>limit:truncated=True;break
+                    if retain and pipe is proc.stdout:data.extend(block)
+                if truncated or timed_out:break
+            drained=not selector.get_map()
+        # EOF alone is insufficient. Observe exact direct child without reaping;
+        # when natural completion is known, reap once and do not signal its group.
+        if drained and not (timed_out or truncated):
+            while True:
+                budget.check()
+                left=start+timeout-time.monotonic()
+                if left<=0:timed_out=True;break
+                observed=owned_lifecycle.peek_exit(proc)
+                if observed is not None:
+                    exit_observed=True
+                    exit_code=owned_lifecycle.reap_exit(proc,observed,max(0,left))
+                    exit_scope="finite_direct_eof" if budget.finite else "direct_child_eof"
                     break
-                wait = budget.interval(left)
-                if not selector.get_map():
-                    try:
-                        proc.wait(timeout=wait)
-                    except subprocess.TimeoutExpired:
-                        continue
-                    break
-                if not selector.select(wait):
-                    continue
-                block = os.read(proc.stdout.fileno(), min(65536, limit - size + 1))
-                if not block:
-                    drained = True
-                    selector.unregister(proc.stdout)
-                    continue
-                size += len(block)
-                digest.update(block)
-                if size > limit:
-                    truncated = True
-                    break
-                if retain:
-                    data.extend(block)
+                time.sleep(min(.05,budget.interval(left)))
     finally:
-        # Clean up only the group created above. On macOS an actual group
-        # signal may return EPERM just as the child exits. Always close the
-        # pipe and reap our direct child; preserve an active cancellation
-        # exception rather than replacing it with a cleanup exception.
-        leader_done = proc.poll() is not None
+        prior=sys.exc_info()[1]
         try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except (ProcessLookupError, PermissionError):
-            if not (leader_done and drained):
-                cleanup_uncertain = True
-                if proc.poll() is None:
-                    try:
-                        proc.kill()
-                    except OSError:
-                        pass
-        finally:
-            proc.stdout.close()
-            try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                cleanup_uncertain = True
+            if exit_code is None:
+                if exit_observed or isinstance(prior,owned_lifecycle.LifecycleError):
+                    raise ProofError("direct proof child identity or reap unconfirmed; review remains open") from prior
+                # A fixed finite fixture under deny-signal isolation does not
+                # try group signals on abnormal completion. Neither timeout nor
+                # loss of its direct exit can produce proof.
+                if budget.finite:
+                    try:close_pipes()
+                    finally:
+                        try:
+                            code=owned_lifecycle.wait_exit(proc,2)
+                            owned_lifecycle.reap_exit(proc,code,2)
+                        except (OSError,ValueError,subprocess.SubprocessError):pass
+                    raise ProofError("finite synthetic proof cleanup incomplete; review remains open")
+                try:
+                    exit_code=owned_lifecycle.stop_group(proc)
+                    exit_scope="owned_group_signal"
+                except (OSError,ValueError,subprocess.SubprocessError) as exc:
+                    reason="proof cancelled; " if isinstance(prior,ProofError) and "cancel" in str(prior) else ""
+                    raise ProofError(reason+"owned proof process-group cleanup unconfirmed; review remains open") from exc
+        finally:close_pipes()
     budget.check()
-    if cleanup_uncertain:
-        raise ProofError("proof process-group cleanup could not be confirmed; review remains open")
-    exit_code = proc.returncode
     if completion is not None and exit_code == 0:
         completion.seek(0)
         if completion.read(2) != b"1":
@@ -183,18 +216,20 @@ def _run(argv, cwd, env, timeout, limit, retain=False, completion=None, budget=N
              "passed": not (timed_out or truncated) and exit_code == 0,
              "duration_ms": int((time.monotonic() - start) * 1000),
              "output_bytes": size, "output_sha256": digest.hexdigest(),
-             "output_truncated": truncated}, bytes(data))
+             "output_truncated": truncated,"exit_scope":exit_scope}, bytes(data))
 
 
 def _git_argv(*args):
-    if not _GIT:
+    runtime=_runtime();git=runtime.binary if runtime else _GIT
+    if not git:
         raise ProofError("git is not installed")
-    return [_GIT, "--no-pager", "-c", "core.fsmonitor=false", "-c",
+    return [git, "--no-pager", "-c", "core.fsmonitor=false", "-c",
             "core.untrackedCache=false", "-c", "core.hooksPath=" + os.devnull, *args]
 
 
 def _git(path, env, *args, budget=None):
-    result, output = _run(_git_argv(*args), path, env, 10, _GIT_LIMIT, retain=True, budget=budget)
+    result, output = _run(_git_argv(*args), path, bundled_git.environment(env,_runtime()), 10, _GIT_LIMIT, retain=True,
+                          budget=budget, separate_stderr=True)
     if not result["passed"]:
         raise ProofError("could not validate Git worktree metadata")
     return output
@@ -405,13 +440,15 @@ def _store():
 
 
 def verify_task(conn, task_id, *, allow_execute=False, cancel_event=None,
-                deadline=None, expected_attempt_id=None):
+                deadline=None, expected_attempt_id=None, finite_fixture=None):
     """Verify a reviewed, current attempt. Preconditions never create evidence."""
     if allow_execute is not True:
         raise ProofError("local operator must explicitly authorize test execution")
     if os.name != "posix":
         raise ProofError("process-group verification requires macOS or Linux")
-    budget = _Budget(cancel_event, deadline)
+    if finite_fixture is not None and type(finite_fixture) is not owned_lifecycle.FixtureAuthority:
+        raise ProofError("explicit built-in finite proof fixture required")
+    budget = _Budget(cancel_event, deadline, finite_fixture=finite_fixture)
     with _manual_signals(budget):
         return _verify(conn, task_id, budget, expected_attempt_id)
 
@@ -434,12 +471,23 @@ def _verify(conn, task_id, budget, expected_attempt_id):
     base = store.get_mission(conn, task["mission_id"]).get("base_sha") or ""
     if base and not re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", base):
         raise ProofError("invalid pinned mission base")
+    from agenthq import planner
     name = "m%d-t%d-a%d" % (task["mission_id"], task["id"], aid)
     project = core.resolve_project(conn, task["project_id"])
     if not project or project["id"] != task["project_id"]:
         raise ProofError("project is not registered")
     repo, tree = _directory(project["path"]), _directory(attempt.get("worktree"))
     checks = task.get("checks")
+    if budget.finite_fixture is not None:
+        try:budget.finite_fixture.proof_scope(conn,repo,tree,checks)
+        except (OSError,ValueError) as exc:raise ProofError("finite proof fixture scope changed") from exc
+        if conn.execute("SELECT 1 FROM mission_dependencies WHERE task_id=?",(task_id,)).fetchone() or planner.dependency_receipts(conn,aid):
+            raise ProofError("finite proof fixture cannot use external dependencies")
+        budget.finite=True
+    try:
+        planner.check_live_external(conn,task,aid)
+    except ValueError as exc:
+        raise ProofError("Current prerequisite proof and required acceptance needed before verification") from exc
     results = []
     with tempfile.TemporaryDirectory(prefix="agent-hq-proof-") as home:
         env = _env(home)
@@ -465,11 +513,28 @@ def _verify(conn, task_id, budget, expected_attempt_id):
                 result, _ = _run(actual, tree, env, timeout, _OUTPUT_LIMIT, budget=budget)
             _directory(str(tree))
             _layout(repo, tree, name, sha, env, budget=budget, base=base)
+            # Capture only the version of the already selected trusted runtime.
+            # Older evidence legitimately has no such field; never infer its version later.
+            if argv[0] in ("python","python3"):
+                tool_version = "Python %d.%d.%d" % sys.version_info[:3]
+            else:
+                found, text = _run([actual[0], "--version"], home, env, 3, 512, retain=True, budget=budget)
+                version_text = text.decode("ascii", "ignore").strip()
+                tool_version = version_text if found["passed"] and re.fullmatch(r"[a-zA-Z0-9 .()+_-]{1,96}", version_text) else None
+            if tool_version:
+                result["tool_version"] = tool_version
             results.append(dict(result, argv=argv))
             if not result["passed"]:
                 break
     budget.check()
     if (store.get_mission(conn, task["mission_id"]).get("base_sha") or "") != base:
         raise ProofError("mission base changed during proof")
+    if budget.finite and (conn.execute("SELECT 1 FROM mission_dependencies WHERE task_id=?",(task_id,)).fetchone()
+                          or planner.dependency_receipts(conn,aid)):
+        raise ProofError("finite proof fixture dependencies changed")
+    try:
+        planner.check_live_external(conn,task,aid)
+    except ValueError as exc:
+        raise ProofError("Prerequisite proof, checkpoint or acceptance changed during verification") from exc
     return store.record_verification(conn, task["id"], aid, sha,
                                      all(r["passed"] for r in results), results)

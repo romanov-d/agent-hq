@@ -1,0 +1,44 @@
+# Local project portfolio (#78 foundation)
+
+Owner-local read model only. Local collections are labels on explicitly selected project registrations, not organizations, team accounts, membership, permission grants, or collaboration. No remote endpoint or UI is introduced here. The caller must enforce actual local access; a project nonce/registration key is not a user credential. Do not mount this API on team/remote routes until separate authorization/tenancy gates exist. No automatic discovery, writes, legacy migration, commands, provider calls, processes or repository content reads.
+
+## API contract
+
+```python
+from agenthq import portfolio
+
+# These exact current references come from trusted owner-local selection.
+a = {"project_id": 1, "scope_token": CURRENT_PROJECT_A_TOKEN}
+b = {"project_id": 2, "scope_token": CURRENT_PROJECT_B_TOKEN}
+result = portfolio.report(conn, projects=[a, b], collections=[
+    {"id": "core", "name": "Core", "projects": [a, b]},
+    {"id": "apps", "name": "Apps", "projects": [b]},
+], collection_ids=["core", "apps"], project_ids=[1, 2],
+    start_utc=1790000000, end_utc=1790086400, timezone_name="UTC")
+```
+
+This returns one consistent SQLite read snapshot. `projects` is the explicit universe (maximum 20 raw refs), not "all projects in DB". The caller owns/stores collection definitions; this is a read-only projection of definitions, not collection persistence/CRUD. Maximum 20 collections, 20 refs per collection, 200 raw memberships. Collection ID uses lowercase ASCII slug (≤48 chars), no reserved `all`/`unassigned` or secret/path-like ID, no duplicate IDs; bounded name uses the existing local label policy (not DLP). Collections cannot expand the universe or substitute a new registration for an old member. Duplicate exact refs project once; conflicting token for same numeric ID, unknown/foreign or stale token fail before any report (even filtered-out refs). Duplicate stored nonempty canonical root paths fail closed; no guessing which registration owns history. Normal registration paths are canonicalized at import; no Git/symlink/physical identity check here. Distinct registered worktrees are distinct registrations. On stale saved membership, caller explicitly removes/reselects; do not silently repair by numeric ID, name or path.
+
+Filters: `collection_ids=None` = all explicit refs; list = union of named collections, with `unassigned` reserved for refs in none. `project_ids=None` = no extra filter; list intersects union. Empty list is genuinely empty; unknown filter rejected. One project can appear under multiple collection rows; overall totals are **not** a sum of the overlapping group summaries. The module reads B/activity and C/usage once per selected unique registration. It uses A/history's exact binding predicate plus existing canonical mission status/proof calculation to avoid duplicating proof math. No legacy current-association counts or text are read into portfolio. Preflight budget at most 12,000 matching input records across selected projects (including records the reused read models must inspect to establish coverage); excess fails closed before reports, select fewer projects. This is a conservative input cardinality cap, not a hard latency/query-plan bound; no partially truncated total. Huge individual project histories use their existing scoped views until a dedicated scalable aggregate/data index is designed. No unselected project reports or global history scans added; SQLite query planner may inspect table indexes/rows as needed.
+
+`start_utc` and `end_utc` integer epoch seconds (half-open, default seven days). End clipped to last whole observation second for B and C to use the exact same bounds; no time travel or caller-supplied `now`. Current stock uses one actual observed time independent of historical window. IANA display timezone from existing activity model. Date validation, timezone availability and unsupported periods fail explicitly (UTC only if no installed zone support). `catalog_digest` optional exact reviewed immutable catalog, verified even for an empty selection. No automatic repricing.
+
+## Returned shape and boundaries
+
+- `schema`, `observed_at`, `window`, `catalog_digest`, `scope='owner_local_collection_projection'`, `selected_project_ids`, `selected_collection_ids`.
+- `projects[]`: `project` with numeric project_id and opaque `registration_key` derived from current scope+store. This key is display identity only, changes across rebind/restore store, never bearer authority. Bounded current name/status/section/kind; no scope nonce, path, client, summary/note, raw prompts, account identifiers or execution handles. `collection_ids`, counts, live, time, usage and coverage from exact registration. Existing task/mission/usage detail routes require their own exact scope checks.
+- `counts`: only bound missions/tasks, canonical current verified tasks, mission status counters. Not legacy board done, human acceptance, merged work or complete team workload. `coverage.legacy_board_journal_sessions` explains old task/journal/session records lack creation-time registration; remain in local project history, no mutation or deletion, not attributed to a new repo or silently rebinding old records. No count of excluded old/legacy mission registrations disclosed.
+- `collections[]`: ID/name/unassigned marker, full membership project_count in explicit universe, selected_project_ids, `summary` using same already-computed selected rows. Group overlap intentional. `total` from unique selected rows once.
+- `live`: managed attempts, current claims, possible surviving orphan observations and per-state counts separate; valid durable reservations, metadata-only remote enrollments/contact separate, no claim external process/model/human counts. `available` only means the underlying local source present; null when absent. Never sum reservations/remote registrations into active managed attempts.
+- `time`: per-project confirmed owned runtime union/peak/agent duration from B; portfolio `completed_agent_seconds_reported_subset` is sum of known per-project agent-seconds (project report precision), coverage counts and unknowns retained, separate open lower bound. **Cross-project wall/peak/mean are null:** individual wall/peak summaries cannot yield union/peak; no extrapolation to elapsed wall time, no invented saved hours or inference/human time. No observations = null, not zero. Claim/retry counts additive across distinct mission/attempt identities; current state not filtered by date.
+- `usage`: merge only same source lane (native reported, legacy operator import, normalized exact requests, normalized attempt aggregates, synthetic request/aggregate separately) and same time basis. Each field reported_subset_sum null if no known value, with receipt counts/missing/ambiguity inherited and projects_with_value. Do not add across lanes, or fixture and provider export. Coverage is all current selected-registration attempts, not period cohort. Unknown stays null; no total_tokens or total_cost_usd_micros. Reviewed catalog API-equivalent priced request subset uses exact Decimal sums, provider/export fixture quotes separate; not bill, actual subscription, savings or ROI. Project billing detail remains scoped and masked; per-project billing group counts only, no account ID/raw source, portfolio billing amounts not summed even if shared account has multiple scope-local records. Authenticated billing false.
+
+UI copy should remain concise: `Local collections`, `Unassigned`, `Scoped missions`, `Managed attempts`, `Observed agent time`, `API equivalent (estimated)`, `No observation`, `Select fewer projects`. No team member/owner label, fake green status, actual remote/organization claims or tutorial clutter.
+
+## Verification
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p test_portfolio.py -v
+```
+
+Synthetic disposable SQLite: overlapping groups plus duplicate refs and distinct same-name registrations; one aggregate from one per-project activity/usage call; independent bound verified proof and overlapping owned-run observations, separate unknown cross-project wall/peak; normalized/provider export fixture, legacy/native/source overlap and actual known-zero vs null; reviewed tariff Decimal estimates 32,000 microUSD nonfixture assertion and 16,000 synthetic fixture separately, not charge; billing account group counts only; scope substitution, foreign membership, stale filtered ref, rebind different path/same path new token, duplicate stored root and delete/recreate, copied durable store key, no legacy mutation, bounded input/no partial report, privacy boundary and read-only snapshot. No actual provider/model calls, platform credentials, external worker process or collaboration proof. Persistence/UI, permission model, cross-project interval aggregation, export/analytics are separate future work (#84 onward).

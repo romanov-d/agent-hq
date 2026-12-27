@@ -95,9 +95,9 @@ def write_new_output(path, data):
 
 
 def run(root, keep):
-    manifest_path = create_fixture(root)
+    manifest_path, authority = create_fixture(root,finite_scope=True)
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    report = run_manifest(manifest_path, allow_execute=True)
+    report = run_manifest(manifest_path, allow_execute=True, finite_fixture=authority)
     data = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
     if keep:
         report_path, html_path = root / "report.json", root / "report.html"

@@ -55,7 +55,7 @@ class SupervisorTests(unittest.TestCase):
     def fake(self, script):
         self.cli.write_text("#!" + sys.executable + "\n"
             "from pathlib import Path\nimport sys, time, os, json, fcntl\n"
-            "assert sys.argv[1:] == ['exec', '--sandbox', 'workspace-write', '--ephemeral', '-']\n"
+            "assert sys.argv[1:] == ['exec', '--sandbox', 'workspace-write', '--ephemeral', '--json', '-']\n"
             "prompt = sys.stdin.read()\n" + script + "\n")
         self.cli.chmod(0o700)
 

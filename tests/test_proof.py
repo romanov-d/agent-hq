@@ -214,7 +214,7 @@ class Proof(unittest.TestCase):
         try:
             with patch.object(proof.os, "killpg", side_effect=PermissionError(1, "denied")):
                 with self.assertRaisesRegex(proof.ProofError, "cancelled"):
-                    proof._run([sys.executable, "-c", "import time; time.sleep(20)"],
+                    proof._run([sys.executable, "-c", "import time; time.sleep(.65)"],
                                self.repo, proof._env(str(self.root)), 5, 1024,
                                budget=proof._Budget(cancel_event=stop))
         finally:
@@ -377,3 +377,70 @@ class Proof(unittest.TestCase):
             if proc.poll() is None:
                 proc.terminate()
                 proc.communicate(timeout=5)
+
+
+class GitMetadataPipeTests(unittest.TestCase):
+    """Real local subprocesses, including a warning around genuine Git."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name).resolve()
+        self.env = proof._env(str(self.root))
+
+    def run_split(self, code, *, timeout=5, limit=1024, budget=None):
+        return proof._run([sys.executable,"-c",code],self.root,self.env,timeout,limit,
+                          retain=True,budget=budget,separate_stderr=True)
+
+    def test_stdout_exact_stderr_counted_and_digested(self):
+        import hashlib
+        stdout,stderr=b"exact-root\n",b"synthetic warning\n"
+        result,out=self.run_split("import os;os.write(2,b'synthetic warning\\n');os.write(1,b'exact-root\\n')")
+        self.assertTrue(result["passed"]);self.assertEqual(result["exit_code"],0)
+        self.assertEqual(out,stdout);self.assertEqual(result["output_bytes"],len(stdout)+len(stderr))
+        self.assertIn(result["output_sha256"],{hashlib.sha256(x).hexdigest() for x in (stdout+stderr,stderr+stdout)})
+
+    def test_git_nonzero_never_accepted_even_exact_stdout(self):
+        command=[sys.executable,"-c","import os,sys;os.write(1,b'exact-root\\n');os.write(2,b'warning\\n');sys.exit(7)"]
+        with patch.object(proof,"_git_argv",return_value=command):
+            with self.assertRaisesRegex(proof.ProofError,"could not validate Git"):
+                proof._git(self.root,self.env,"rev-parse","--show-toplevel")
+        result,out=self.run_split(command[-1]);self.assertFalse(result["passed"]);self.assertEqual(result["exit_code"],7)
+        self.assertEqual(out,b"exact-root\n")
+
+    def test_total_output_cap_counts_stderr_and_stdout(self):
+        code="import os;os.write(1,b'a'*40);os.write(2,b'b'*100000)"
+        result,out=self.run_split(code,limit=64)
+        self.assertFalse(result["passed"]);self.assertTrue(result["output_truncated"])
+        self.assertEqual(result["output_bytes"],65);self.assertLessEqual(len(out),40)
+        with patch.object(proof,"_GIT_LIMIT",64),patch.object(proof,"_git_argv",return_value=[sys.executable,"-c",code]):
+            with self.assertRaises(proof.ProofError):proof._git(self.root,self.env,"rev-parse")
+
+    def test_timeout_with_both_pipes_open_is_not_pass(self):
+        result,out=self.run_split("import os,time;os.write(1,b'x');os.write(2,b'y');time.sleep(10)",timeout=.3)
+        self.assertTrue(result["timed_out"]);self.assertFalse(result["passed"]);self.assertEqual(out,b"x")
+
+    def test_cancellation_with_both_pipes_open_keeps_original_error(self):
+        stop=threading.Event();timer=threading.Timer(.3,stop.set);timer.start()
+        try:
+            with patch.object(proof.os,"killpg",side_effect=PermissionError(1,"fixture denied")):
+                with self.assertRaisesRegex(proof.ProofError,"cancelled"):
+                    self.run_split("import os,time;os.write(1,b'x');os.write(2,b'y');time.sleep(.65)",
+                                   budget=proof._Budget(cancel_event=stop))
+        finally:timer.cancel();timer.join()
+
+    def test_exited_child_both_drained_is_safe_on_denied_group_signal(self):
+        with patch.object(proof.os,"killpg",side_effect=PermissionError(1,"fixture denied")):
+            result,out=self.run_split("import os;os.write(1,b'ok');os.write(2,b'warning')")
+        self.assertTrue(result["passed"]);self.assertEqual(out,b"ok")
+
+    def test_real_git_metadata_with_fixture_warning(self):
+        repo=self.root/"repo";repo.mkdir()
+        subprocess.run(proof._git_argv("init","-q"),cwd=repo,env=self.env,check=True,
+                       stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        git_argv=proof._git_argv
+        def warning(*args):
+            return [sys.executable,"-c",
+                    "import os,sys;os.write(2,b'fixture diagnostic\\n');os.execv(sys.argv[1],sys.argv[1:])",
+                    *git_argv(*args)]
+        with patch.object(proof,"_git_argv",side_effect=warning):
+            self.assertEqual(proof._git(repo,self.env,"rev-parse","--show-toplevel"),os.fsencode(repo)+b"\n")
