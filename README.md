@@ -12,7 +12,7 @@
 
 Agent HQ coordinates your coding work in a local workspace. Run tasks in isolated Git worktrees, recover from saved checkpoints, and keep independent verification evidence. Bring your own agent; the released native worker integration supports Codex CLI. No hosted account or provider key is required for the offline demos.
 
-**[v0.7.0](https://github.com/romanov-d/agent-hq/releases/tag/v0.7.0)** · [Open the dashboard](#open-your-dashboard) · [Explore six modules](#verification-modules) · [Try a demo](#try-it-without-an-account)
+**[v0.7.1](https://github.com/romanov-d/agent-hq/releases/tag/v0.7.1)** · [Open the dashboard](#open-your-dashboard) · [Explore six modules](#verification-modules) · [Try a demo](#try-it-without-an-account)
 
 ## Verification modules
 

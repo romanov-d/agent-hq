@@ -11,7 +11,7 @@ from unittest.mock import patch
 from agenthq import providers, runner
 
 
-@unittest.skipUnless(os.name=="posix" and all(hasattr(os,k) for k in ("waitid","P_PID","WNOWAIT","killpg")),
+@unittest.skipUnless(runner._group_supported(),
                      "owned unreaped POSIX fixture")
 class SignedExpiryTests(unittest.TestCase):
     def setUp(self):

@@ -62,6 +62,9 @@ class ManagedInstructions(unittest.TestCase):
         initial = b"# PRIVATE-USER-POLICY\r\n\r\nPreserve trailing space  "
         self.target.write_bytes(initial)
         self.target.chmod(0o640)
+        # Flush registration writes before comparing the main file. A later
+        # connection may otherwise checkpoint the pre-existing WAL on close.
+        self.assertEqual(self.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0], 0)
         before_db = self.db.read_bytes()
         plan = self.inspect()
         self.assertNotIn("PRIVATE-USER-POLICY", json.dumps(plan))

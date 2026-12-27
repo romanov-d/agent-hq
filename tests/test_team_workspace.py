@@ -43,7 +43,7 @@ class TeamWorkspaceTests(unittest.TestCase):
 
     def report(self, principal, projects, **kw):
         return workspace.report(self.conn, principal['credential'], principal['org_id'],
-                  project_refs=[self.ref(p) for p in projects], **(self.window | kw))
+                  project_refs=[self.ref(p) for p in projects], **{**self.window, **kw})
 
     def list(self, principal):
         return workspace.authorized_projects(self.conn, principal['credential'], principal['org_id'])

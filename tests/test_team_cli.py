@@ -152,7 +152,7 @@ class TeamCLITests(unittest.TestCase):
                 seen+=data
             _,status=os.waitpid(worker,0)
             worker=None
-            self.assertEqual(os.waitstatus_to_exitcode(status),0)
+            self.assertEqual((os.WEXITSTATUS(status) if os.WIFEXITED(status) else -os.WTERMSIG(status)),0)
             self.assertIn(b'"items": []',seen)
             self.assertNotIn(admin["credential"].encode(),seen)
             self.assertNotIn(token.encode(),seen)

@@ -14,6 +14,7 @@ import select
 import signal
 import stat
 import subprocess
+import sys
 import time
 
 # The reviewed synthetic fixture performs one deterministic edit per invocation.
@@ -89,9 +90,47 @@ def need(ok,message):
 
 
 
+def _darwin_waitid():
+    """Bind the Darwin libc primitive when CPython lacks os.waitid."""
+    import ctypes as c
+
+    # Darwin SDK sys/signal.h: siginfo_t, including reserved space.
+    class SigInfo(c.Structure):
+        _fields_ = [
+            ("si_signo", c.c_int), ("si_errno", c.c_int), ("si_code", c.c_int),
+            ("si_pid", c.c_int), ("si_uid", c.c_uint), ("si_status", c.c_int),
+            ("si_addr", c.c_void_p), ("si_value", c.c_void_p),
+            ("si_band", c.c_long), ("padding", c.c_ulong * 7),
+        ]
+
+    call = c.CDLL("/usr/lib/libSystem.B.dylib", use_errno=True).waitid
+    call.argtypes = [c.c_int, c.c_uint, c.POINTER(SigInfo), c.c_int]
+    call.restype = c.c_int
+
+    def observe(kind, pid, options):
+        info = SigInfo()
+        if call(kind, pid, c.byref(info), options) != 0:
+            err = c.get_errno()
+            raise OSError(err, os.strerror(err))
+        return info
+    return observe
+
+
+_waitid = getattr(os, "waitid", None)
+if _waitid is None and sys.platform == "darwin":
+    try:
+        _waitid = _darwin_waitid()
+    except (ImportError, OSError, AttributeError):
+        pass  # child_preflight refuses execution without the primitive
+
+
+def observation_supported():
+    return (os.name == "posix" and _waitid is not None and
+            all(hasattr(os, k) for k in ("P_PID", "WNOWAIT", "WEXITED", "WNOHANG")))
+
+
 def child_preflight():
-    need(os.name=="posix" and all(hasattr(os,k) for k in
-         ("waitid","P_PID","WNOWAIT","WEXITED","WNOHANG")) and
+    need(observation_supported() and
          signal.getsignal(signal.SIGCHLD)==signal.SIG_DFL,
          "exclusive unreaped direct child observation unavailable")
 
@@ -100,12 +139,15 @@ def peek_exit(proc):
     """Non-reaping exact direct-child observation, no other process query."""
     child_preflight()
     need(proc.returncode is None,"direct child already reaped")
-    try:event=os.waitid(os.P_PID,proc.pid,os.WEXITED|os.WNOHANG|os.WNOWAIT)
+    try:event=_waitid(os.P_PID,proc.pid,os.WEXITED|os.WNOHANG|os.WNOWAIT)
     except OSError:raise LifecycleError("unreaped direct child identity unavailable") from None
     if event is None or not event.si_pid:return None
     need(event.si_pid==proc.pid,"unexpected direct child identity")
     if event.si_code==os.CLD_EXITED:return event.si_status
-    need(event.si_code in (os.CLD_KILLED,os.CLD_DUMPED),"unexpected direct child exit event")
+    # Python 3.8 on Linux exposes CLD_EXITED but omits these two constants.
+    killed = getattr(os, "CLD_KILLED", 2 if sys.platform.startswith("linux") else None)
+    dumped = getattr(os, "CLD_DUMPED", 3 if sys.platform.startswith("linux") else None)
+    need(event.si_code in (killed, dumped), "unexpected direct child exit event")
     return -event.si_status
 
 

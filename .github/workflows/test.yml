@@ -23,6 +23,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Prepare a private interpreter for owned process tests
+        shell: bash
+        run: |
+          set -eu
+          envdir="$RUNNER_TEMP/hq-python"
+          python -m venv --without-pip --copies "$envdir"
+          chmod 755 "$envdir"/bin/python*
+          echo "$envdir/bin" >> "$GITHUB_PATH"
       - run: python -m unittest discover -s tests -v
       - run: node --test tests/test_visual_proof.cjs
       - run: python demo/mission_demo.py

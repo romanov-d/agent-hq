@@ -83,6 +83,18 @@ class RunnerTests(unittest.TestCase):
             peek.side_effect = [0, None]
             self.assertFalse(runner._darwin_exited_group(proc, denied))
 
+    def test_observe_keeps_exited_and_signaled_children_waitable(self):
+        import signal
+        for expected in (42, -signal.SIGKILL):
+            code = "raise SystemExit(42)" if expected == 42 else "import time; time.sleep(10)"
+            with subprocess.Popen([sys.executable, "-c", code]) as child:
+                if expected < 0:
+                    child.kill()
+                self.assertEqual(runner._wait_child(child, 5), expected)
+                self.assertEqual(runner._wait_child(child, 0), expected)
+                self.assertIsNone(child.returncode)
+                self.assertEqual(child.wait(timeout=5), expected)
+
     def test_denied_group_signal_even_with_direct_exit_is_uncertain(self):
         import signal
         proc = mock.Mock(pid=1234, returncode=None)

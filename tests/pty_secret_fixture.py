@@ -31,7 +31,7 @@ def run_pty(argv,prompts,timeout=20):
         while time.monotonic()<deadline:
             result,status=os.waitpid(child,os.WNOHANG)
             if result:
-                done=True;return os.waitstatus_to_exitcode(status),data.decode('utf-8','replace')
+                done=True;return (os.WEXITSTATUS(status) if os.WIFEXITED(status) else -os.WTERMSIG(status)),data.decode('utf-8','replace')
             time.sleep(.02)
         raise AssertionError('PTY child did not exit')
     finally:

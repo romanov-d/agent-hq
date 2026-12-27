@@ -208,7 +208,7 @@ class SafeCheckTests(unittest.TestCase):
                 if not data:break
                 seen+=data
             _,status=os.waitpid(pid,0);pid=None
-            self.assertEqual(os.waitstatus_to_exitcode(status),0)
+            self.assertEqual((os.WEXITSTATUS(status) if os.WIFEXITED(status) else -os.WTERMSIG(status)),0)
             self.assertNotIn(token.encode(),seen)
             self.assertIn(b'"stale": true',seen)
             self.assertIn(b'"execution_authorized": false',seen)

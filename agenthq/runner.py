@@ -235,7 +235,7 @@ def _wait_child(proc,timeout):
 
 
 def _group_supported():
-    return all(hasattr(os,k) for k in ("waitid","P_PID","WNOWAIT","WEXITED","WNOHANG","killpg"))
+    return owned_lifecycle.observation_supported() and hasattr(os, "killpg")
 
 
 def _darwin_exited_group(proc, error):
@@ -302,7 +302,7 @@ class _SignedExpiry:
     """
     def __init__(self, approved_until):
         if (type(approved_until) not in (int,float) or not math.isfinite(approved_until)
-                or not all(hasattr(os,k) for k in ("waitid","P_PID","WNOWAIT","WEXITED","WNOHANG","killpg"))):
+                or not _group_supported()):
             raise RunnerError("Local launch approval expiry cannot be enforced")
         # Sample monotonic first so the conversion cannot add the sampling
         # latency to the window. A backwards wall-clock change never extends it.

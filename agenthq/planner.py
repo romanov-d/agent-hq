@@ -315,7 +315,7 @@ def inspect_plan(conn, plan_id):
 
 def list_summaries(conn, limit=30):
     if not _ready(conn): return []
-    return [inspect_plan(conn,row[0]) for row in conn.execute("SELECT id FROM work_plans ORDER BY id DESC LIMIT ?",(limit,))]
+    return [inspect_plan(conn,row[0]) for row in conn.execute("SELECT id FROM work_plans ORDER BY id DESC LIMIT ?",(limit,)).fetchall()]
 
 
 def _cross_parents(conn, task):

@@ -369,7 +369,7 @@ def launch_approved(conn, *, grant_id, project_id, scope_token, worker_id, argv,
     _need(not isinstance(backend,DisposableMacKeychain) and getattr(backend,'synthetic_fixture',False) is True,
           'synthetic_backend_required')
     # Never allow Popen.wait/poll to reap the direct leader before group signals.
-    _need(os.name=='posix' and all(hasattr(os,k) for k in ('waitid','P_PID','WNOWAIT','WEXITED','WNOHANG','killpg')),
+    _need(runner._group_supported(),
           'owned_process_group_unavailable')
     _need(_ready(conn),'secret_registry_not_migrated')
     action,_,_=_action(argv,cwd,timeout)

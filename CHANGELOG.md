@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1 — 2026-12-27
+
+- Restore non-reaping child observation on macOS builds without Python’s os.waitid binding. Keep ownership checks in place before signaling a process group.
+- Handle signal exits, terminal status codes and plan inspection on Python 3.8.
+- Run CI with a private copy of Python and checkpoint SQLite fixture writes before checking database integrity.
+
 ## 0.7.0 — 2026-12-27
 
 - Open the local browser dashboard with `python3 -I bin/agent-hq ui` or the macOS source launcher.

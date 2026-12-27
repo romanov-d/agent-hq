@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..
 # Import actual history/runtime handlers only inside explicit tools/call paths.
 from agenthq import core, agent_history_contract as history_contract  # noqa: E402
 
-SERVER = {"name": "agent-hq", "version": "0.7.0"}
+SERVER = {"name": "agent-hq", "version": "0.7.1"}
 GENERIC_ACTOR = "mcp"
 
 
