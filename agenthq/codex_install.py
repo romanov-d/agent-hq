@@ -1,5 +1,4 @@
 """Install ONLY this checkout's Codex MCP server and hook groups, never user data."""
-import fcntl
 import hashlib
 import json
 import os
@@ -86,6 +85,7 @@ def _ours(server):
 
 
 def configure(uninstall=False):
+    import fcntl  # Only the macOS/Linux CLI manages Codex registrations.
     home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser().resolve()
     if uninstall and not home.exists():
         return "Not installed by Agent HQ. Nothing changed."

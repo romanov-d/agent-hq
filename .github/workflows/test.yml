@@ -34,6 +34,7 @@ jobs:
           # to the same executable, not an identical second copy.
           ln -sf python3 "$envdir/bin/python"
           echo "$envdir/bin" >> "$GITHUB_PATH"
+      - run: sh desktop/test-install.sh
       - run: python -m unittest discover -s tests -v
       - run: node --test tests/test_visual_proof.cjs
       - run: python demo/mission_demo.py
