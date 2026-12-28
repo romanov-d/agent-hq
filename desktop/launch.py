@@ -81,6 +81,8 @@ if __name__ == "__main__":
         try:
             smoke()
         except Exception:
+            if sys.stderr is not None:
+                raise
             import traceback
             with open("desktop-error.log", "w", encoding="utf-8") as report:
                 traceback.print_exc(file=report)
