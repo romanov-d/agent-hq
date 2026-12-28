@@ -5,3 +5,7 @@ __pycache__/
 *.db-shm
 .DS_Store
 docs/banner/frames/
+
+/build/
+/dist/
+/Agent HQ.spec

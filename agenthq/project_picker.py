@@ -62,7 +62,7 @@ def _git(path, *args):
     try:
         return subprocess.run([exe, "-C", path, *args], stdin=subprocess.DEVNULL,
                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5,
-                              env=bundled_git.environment({"PATH": os.defpath, "GIT_CONFIG_NOSYSTEM": "1",
+                              env=bundled_git.environment({**({"SystemRoot":os.environ["SystemRoot"]} if os.name=="nt" else {}), "PATH": os.defpath, "GIT_CONFIG_NOSYSTEM": "1",
                                    "GIT_CONFIG_GLOBAL": os.devnull, "GIT_TERMINAL_PROMPT": "0"},runtime))
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise ValueError("Git could not inspect the selected folder.") from exc
