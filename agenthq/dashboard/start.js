@@ -5,7 +5,14 @@ load();
 // Analytical snapshots remain stable until the user changes period or refreshes.
 const projectSnapshotOpen=()=>typeof projectWorkspaceLocation==='function'&&['analytics','materials'].includes(projectWorkspaceLocation()?.tab);
 const pickerDialogOpen=()=>window.HQPicker?.isOpen?.()===true;
-setInterval(()=>{if(!['Missions','Skills','Rules library','Crash Lab','Security Gate','Visual Proof'].includes(view)&&!projectSnapshotOpen()&&!loading&&!open&&!mobileMenuOpen&&!document.hidden&&!pickerDialogOpen()&&!document.activeElement.matches('input,textarea,select,button,a[role=tab],[contenteditable=true]'))load()},20000);
+let lastGlobalPoll=Date.now();
+setInterval(()=>{
+  if(['Missions','Skills','Rules library','Crash Lab','Security Gate','Visual Proof'].includes(view)||projectSnapshotOpen()||loading||open||mobileMenuOpen||document.hidden||pickerDialogOpen())return;
+  // Project snapshots update without replacing the mounted page or editor.
+  if(document.querySelector('hq-project-workspace')){load({background:true});return}
+  if(Date.now()-lastGlobalPoll<30000||document.activeElement?.matches('input,textarea,select,button,a[role=tab],[contenteditable=true]')||!getSelection()?.isCollapsed)return;
+  lastGlobalPoll=Date.now();load({background:true});
+},10000);
 
 // An open task inspector keeps updating, including after a worker row was
 // clicked. Do not disturb a dialog/selector or steal keyboard focus.

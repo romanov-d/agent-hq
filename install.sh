@@ -2,8 +2,9 @@
 # Agent HQ • macOS and Linux. Run as your own user.
 set -eu
 umask 077
-revision=v0.8.0
-case $(uname -s) in Darwin|Linux) ;; *) echo 'Use the Windows installer.' >&2; exit 1;; esac
+# Stable v0.7.1 source commit. Preview is installed separately from a reviewed checkout.
+revision=0d2555c6b3f0148ef6c4b2b25dd9db2e82ec603c
+case $(uname -s) in Darwin|Linux) ;; *) echo 'This installer supports macOS and Linux; see the repository for platform status.' >&2; exit 1;; esac
 for tool in python3 git; do
     command -v "$tool" >/dev/null || { echo "Install $tool and try again." >&2; exit 1; }
 done

@@ -16,6 +16,7 @@ import math
 import re
 import secrets
 import time
+from itertools import islice
 import unicodedata
 
 from . import core, mission, project_picker, providers, run_monitor, runtime_manifest, usage_ledger, workbench
@@ -78,6 +79,8 @@ def _number(value):
 
 
 def _text_stamp(value):
+    if type(value) is str and len(value)==16:
+        value += ':00'
     if type(value) is str and _TIMESTAMP.fullmatch(value):
         try:datetime.fromisoformat(value);return value
         except ValueError:pass
@@ -387,6 +390,14 @@ def summary(conn,pid,scope_token):
         def rank(r):
             return (('blocked','review','doing','todo').index(r['status']),r['priority'] if r['priority'] is not None else 4,r['due'] or '9999-12-31',-r['id'])
         for stream in STREAMS:
+            # Journal and session projections have exactly one row per scoped record.
+            # Only the newest five journal previews are displayed on Summary.
+            if stream in ('journal','sessions'):
+                table = 'entries' if stream == 'journal' else 'sessions'
+                counters[stream] = conn.execute('SELECT count(*) FROM '+table+' WHERE project_id=?',(pid,)).fetchone()[0]
+                if stream == 'journal':
+                    journal = list(islice(_items(conn,pid,scope_token,sid,stream,at),5))
+                continue
             for row in _items(conn,pid,scope_token,sid,stream,at):
                 counters[stream]+=1
                 if stream=='tasks':
@@ -398,7 +409,6 @@ def summary(conn,pid,scope_token):
                         attention=sorted(attention+[row],key=rank)[:8]
                 elif stream=='mission_tasks':
                     mission_states[row['status']]+=1;verified+=int(row['proof_current'])
-                elif stream=='journal' and len(journal)<5:journal.append(row)
                 elif stream=='runs' and len(runs)<5:runs.append(row)
                 elif stream=='proofs':proofs_current+=int(row['current_verified'])
         # Both views must use the same latest-attempt proof rule. If historic

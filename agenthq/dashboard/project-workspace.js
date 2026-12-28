@@ -20,6 +20,18 @@ function ProjectWorkspace(){return '<hq-project-workspace></hq-project-workspace
  const USAGE_STREAMS={usage_imports:'Imported receipts',usage_native:'Native observations'};
  const STREAM_LABELS={tasks:'tasks',journal:'journal entries',runs:'attempts',missions:'missions',mission_tasks:'mission tasks',sessions:'sessions',proofs:'proof records',usage_imports:'imported receipts',usage_native:'native observations'};
  const STATUSES={todo:'To do',doing:'In progress',review:'In review',blocked:'Blocked',overdue:'Overdue',done:'Done',drop:'Dropped',queued:'Queued',running:'Running',verified:'Verified',interrupted:'Interrupted',failed:'Failed',expired:'Lease expired',stale:'Heartbeat stale',active:'Active',paused:'Paused',archive:'Archived',recorded:'Recorded',unknown:'Unknown',ended:'Ended'};
+ // Per-document snapshots only. Registration and store identity are part of every key.
+ const snapshots=new Map();
+ function retain(key,value){
+   snapshots.delete(key);
+   snapshots.set(key,{at:Date.now(),value});
+   if(snapshots.size>32)snapshots.delete(snapshots.keys().next().value);
+ }
+ function recent(key,stale=false){
+   const item=snapshots.get(key);
+   return item&&Date.now()-item.at<(stale?300000:45000)?item.value:null;
+ }
+ window.invalidateProjectSnapshots=()=>snapshots.clear();
  const states=new Map(),routeScroll=new Map();let seqId=0;
  const el=(tag,cls,text)=>{const a=document.createElement(tag);if(cls)a.className=cls;if(text!==undefined&&text!==null)a.textContent=String(text);return a};
  const ico=(name,size=16)=>{const a=el('span','pw-icon');if(typeof icon==='function')a.innerHTML=icon(name,size);return a}; // fixed locally bundled Phosphor geometry only
@@ -52,14 +64,88 @@ function ProjectWorkspace(){return '<hq-project-workspace></hq-project-workspace
  function usePicker(){if(window.HQPicker?.refresh)window.HQPicker.refresh()}
  class ProjectPage extends HTMLElement {
   connectedCallback(){this.route=projectWorkspaceLocation();this.serial=++seqId;this.turn=0;this.summary=null;this.data=null;this.metrics=null;this.usage=null;this.flagship=null;this.flagshipError=false;this.metricsError='';this.error='';this.loading=false;this.controller=null;this.scrollListener=()=>{if(!this.loading&&!this.restoreScroll&&this.route?.valid&&sameRoute(this.route,projectWorkspaceLocation()))routeScroll.set(keyOf(this.route),window.scrollY)};window.addEventListener('scroll',this.scrollListener,{passive:true});
-    if(this.route?.valid&&currentProject(this.route.id,this.route.token)){this.state=routeState(this.route);this.restoreScroll=true;this.reload()}else{this.error='Project registration unavailable. Open Projects and select the current registration.';this.render()}}
+    if(this.route?.valid&&currentProject(this.route.id,this.route.token)){this.state=routeState(this.route);this.restoreScroll=true;this.reload({reuse:true})}else{this.error='Project registration unavailable. Open Projects and select the current registration.';this.render()}}
   disconnectedCallback(){this.turn++;this.controller?.abort();window.removeEventListener('scroll',this.scrollListener)}
   live(turn){return this.isConnected&&this.turn===turn&&sameRoute(this.route,projectWorkspaceLocation())&&!!currentProject(this.route.id,this.route.token)}
   remember(){if(this.route?.valid)routeScroll.set(keyOf(this.route),window.scrollY)}
   async api(action,fields,turn){const r=this.route;const response=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json','X-AgentHQ':'1'},body:JSON.stringify({action,project_id:r.id,project_token:r.token,...fields}),signal:this.controller.signal});if(!this.live(turn))throw Error('scope changed');const data=await response.json();if(!response.ok||data.error){const err=Error('Scoped records unavailable');err.cursorStale=action==='project_history_page'&&!!fields.cursor&&response.status===409&&/history|cursor|first page/i.test(String(data.error||''));err.scopeLost=!err.cursorStale&&(response.status===409||response.status===403||response.status===404);throw err}return data}
-  async reload({resetScroll=false}={}){if(!this.route?.valid||!currentProject(this.route.id,this.route.token)){this.error='Project registration unavailable. Open Projects and select the current registration.';this.summary=null;this.data=null;this.metrics=null;this.usage=null;this.flagship=null;this.flagshipError=false;this.render();return}const turn=++this.turn;this.controller?.abort();this.controller=new AbortController();this.loading=true;this.error='';this.summary=null;this.data=null;this.metrics=null;this.usage=null;this.flagship=null;this.flagshipError=false;this.metricsError='';if(resetScroll)this.restoreScroll=false;this.render();
-   try{const summary=await this.api('project_history_summary',{},turn);if(!this.live(turn))return;if(summary?.project?.id!==this.route.id||summary.project.scope_token!==this.route.token)throw Error('scope changed');this.summary=summary;
-    if(!['summary','settings','analytics','materials'].includes(this.route.tab)){const st=streamState(this.state),stream=this.state.stream;const data=await this.api('project_history_page',{stream,cursor:st.cursor,limit:25,filters:st.filters},turn);if(!this.live(turn))return;if(data.project_id!==this.route.id||data.stream!==stream||!Array.isArray(data.items))throw Error('scope changed');this.data=data}
+  boardOpen(){return this.route.tab==='tasks'&&typeof Tasks==='function'&&!this.state.history}
+  keys(){
+    const {id,token,tab}=this.route;
+    const project=JSON.stringify([S.project_picker_scope,id,token]);
+    const query=['summary','settings','analytics','materials'].includes(tab)?null:streamState(this.state);
+    const fields=query?{stream:this.state.stream,cursor:query.cursor,limit:25,filters:query.filters}:null;
+    return {project,fields,page:project+JSON.stringify(fields)};
+  }
+  updateNotice(label){
+    const refresh=this.querySelector('.pw-refresh');
+    if(refresh){if(refresh.lastElementChild.textContent!==label)refresh.lastElementChild.textContent=label;refresh.classList.toggle('primary',label!=='Refresh')}
+  }
+  loseScope(){
+    snapshots.clear();this.turn++;this.controller?.abort();this.loading=false;this.removeAttribute('aria-busy');
+    this.summary=null;this.data=null;this.metrics=null;this.usage=null;this.flagship=null;this.analytics=null;this.loadedKey=null;
+    this.error='Project registration or scope changed. Return to Projects and select it again.';this.render();
+  }
+  async poll(){
+    if(this.boardOpen()||this.loading||this.error||this.checking||!this.summary||!this.live(this.turn))return;
+    const turn=this.turn,{project,fields,page}=this.keys();
+    this.checking=true;
+    try{
+      const [summary,data]=await Promise.all([this.api('project_history_summary',{},turn),fields?this.api('project_history_page',fields,turn):null]);
+      if(!this.live(turn))return;
+      if(summary?.project?.id!==this.route.id||summary.project.scope_token!==this.route.token||
+         (fields&&(data?.project_id!==this.route.id||data.stream!==fields.stream||!Array.isArray(data.items))))throw Error('scope changed');
+      retain(project,summary);
+      if(fields)retain(page,data);
+      this.updateNotice(JSON.stringify([summary,data])!==JSON.stringify([this.summary,this.data])?'Show updates':'Refresh');
+    }catch(e){
+      if(this.live(turn)){
+        if(e.scopeLost||e.message==='scope changed')this.loseScope();
+        else this.updateNotice('Retry updates');
+      }
+    }finally{this.checking=false}
+  }
+  async reload({resetScroll=false,reuse=false}={}){
+   if(!this.route?.valid||!currentProject(this.route.id,this.route.token)){
+     this.error='Project registration unavailable. Open Projects and select the current registration.';
+     this.summary=null;this.data=null;this.metrics=null;this.usage=null;this.flagship=null;this.flagshipError=false;this.render();return
+   }
+   if(this.boardOpen()){
+     this.turn++;this.controller?.abort();this.removeAttribute('aria-busy');this.loading=false;this.error='';
+     this.summary=recent(this.keys().project);
+     this.render();
+     const y=routeScroll.get(keyOf(this.route));
+     if(this.restoreScroll&&Number.isFinite(y))requestAnimationFrame(()=>{if(this.isConnected)window.scrollTo(0,y)});
+     this.restoreScroll=false;return;
+   }
+   const turn=++this.turn,{project,fields,page}=this.keys();
+   this.controller?.abort();this.controller=new AbortController();
+   // Reuse a cached same-registration page immediately, even after its soft TTL.
+   // An explicit refresh must still hit the server. Keep already rendered rows
+   // available on temporary failure only for the exact route/filter/cursor.
+   const simple=['summary','journal','tasks'].includes(this.route.tab);
+   const previous=simple&&this.loadedKey===page&&this.summary&&(!fields||this.data)&&!this.error
+     ?{summary:this.summary,data:this.data}:null;
+   const cachedSummary=reuse&&recent(project,simple);
+   const cached=reuse&&fields&&recent(page,simple);
+   const stale=!!(simple&&cachedSummary&&(!fields||cached)&&(!recent(project)||(fields&&!recent(page))));
+   let preserveDOM=false;
+   this.loading=true;this.error='';this.summary=cachedSummary||null;this.data=null;this.metrics=null;this.usage=null;this.flagship=null;this.flagshipError=false;this.metricsError='';
+   if(resetScroll)this.restoreScroll=false;
+   this.setAttribute('aria-busy','true');
+   if(!this.querySelector('.pw-body')&&(!this.summary||(fields&&!cached)))this.render();
+   try{
+    const [summary,data]=await Promise.all([this.summary||this.api('project_history_summary',{},turn),
+      fields?(cached||this.api('project_history_page',fields,turn)):null]);
+    if(!this.live(turn))return;
+    if(summary?.project?.id!==this.route.id||summary.project.scope_token!==this.route.token)throw Error('scope changed');
+    this.summary=summary;
+    if(fields){
+      if(data?.project_id!==this.route.id||data.stream!==fields.stream||!Array.isArray(data.items))throw Error('scope changed');
+      this.data=data;
+      if(!cached)retain(page,data);
+    }
+    if(!cachedSummary)retain(project,summary);
     if(this.route.tab==='analytics'){
       this.analytics=null;this.analyticsError=false;
       try{
@@ -74,9 +160,27 @@ function ProjectWorkspace(){return '<hq-project-workspace></hq-project-workspace
       try{const value=await this.api('p3_flagship',{},turn);if(!this.live(turn))return;if(value.project_id!==this.route.id||value.mode!=='local_read_only'||value.release_authorized!==false||!sha(value.registration_digest))throw Error('Verification unavailable');this.flagship=value}
       catch(e){if(!this.live(turn))return;if(e.scopeLost||e.message==='scope changed')throw e;this.flagshipError=true}
     }
-    await this.loadMetrics(turn);if(!this.live(turn))return;
-   }catch(e){if(!this.live(turn))return;this.summary=null;this.data=null;this.metrics=null;this.usage=null;if(e.cursorStale&&this.state){const st=streamState(this.state);st.cursor=null;st.stack=[];this.error='Project history changed. Reload the first page to avoid gaps or duplicate records.'}else this.error=e.scopeLost||e.message==='scope changed'?'Project registration or scope changed. Return to Projects and select it again.':'Could not read the current project records. Retry with Refresh.'}
-   finally{if(this.live(turn)){this.loading=false;this.render();if(this.restoreScroll){this.restoreScroll=false;const y=routeScroll.get(keyOf(this.route));if(Number.isFinite(y))requestAnimationFrame(()=>{if(this.live(turn))window.scrollTo({top:y,behavior:'auto'})})}}}
+    await this.loadMetrics(turn);if(!this.live(turn))return;this.loadedKey=page;
+   }catch(e){
+     if(!this.live(turn))return;
+     if(e.scopeLost||e.message==='scope changed'){this.loseScope();return}
+     if(previous&&!e.cursorStale){
+       this.summary=previous.summary;this.data=previous.data;preserveDOM=true;
+       this.updateNotice('Retry updates');
+     }else{
+       this.loadedKey=null;this.summary=null;this.data=null;this.metrics=null;this.usage=null;
+       if(e.cursorStale&&this.state){
+         snapshots.delete(page);const st=streamState(this.state);st.cursor=null;st.stack=[];
+         this.error='Project history changed. Reload the first page to avoid gaps or duplicate records.';
+       }else this.error='Could not read the current project records. Retry with Refresh.';
+     }
+   }finally{
+     if(this.live(turn)){
+       this.removeAttribute("aria-busy");this.loading=false;if(!preserveDOM)this.render();
+       if(this.restoreScroll){this.restoreScroll=false;const y=routeScroll.get(keyOf(this.route));if(Number.isFinite(y))requestAnimationFrame(()=>{if(this.live(turn))window.scrollTo({top:y,behavior:'auto'})})}
+       if(stale&&!this.error&&!preserveDOM)this.poll();
+     }
+   }
   }
   async loadMetrics(turn){
     if(!['runs','usage'].includes(this.route.tab))return;
@@ -98,26 +202,34 @@ function ProjectWorkspace(){return '<hq-project-workspace></hq-project-workspace
   openTask(id){if(scopedTask(id,this.route)&&typeof openTask==='function'){this.remember();openTask(id)}}
   openMission(row){const m=scopedMission(row,this.route);if(!m||typeof pickerSelectBoard!=='function')return;this.remember();missionChoice=m.id;const task=(S.mission_control.tasks||[]).find(t=>t.id===row.task_id&&t.mission_id===m.id);missionTaskChoice=task?task.id:0;missionFilter='all';if(task&&ident(row.id)&&(S.mission_control.attempts||[]).some(a=>a.id===row.id&&a.task_id===task.id&&a.mission_id===m.id))inspectedRuns.set(task.id,row.id);pickerSelectBoard(this.route.id,false,{expectedToken:this.route.token,destination:'Missions'})}
   openJournal(){const r=this.route;if(!currentProject(r.id,r.token)||typeof pickerSelectBoard!=='function')return;this.remember();if(typeof jk!=='undefined')jk='';pickerSelectBoard(r.id,false,{expectedToken:r.token,destination:'Journal'})}
-  render(){const focusedTab=this.contains(document.activeElement)&&document.activeElement?.matches('.pw-tab')?document.activeElement.id:null;this.replaceChildren();let crumb=el('div','pw-crumb');const back=link('Projects',location.pathname+'#projects','arrow-right','pw-back');back.addEventListener('click',e=>{if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();this.leave()}});crumb.append(back,el('span','pw-crumb-sep','/'),el('span','','Project workspace'));this.append(crumb);const p=this.summary?.project||((this.route?.valid&&currentProject(this.route.id,this.route.token))?{id:this.route.id,name:'Project #'+this.route.id}:null);
+  render(){const focusedTab=this.contains(document.activeElement)&&document.activeElement?.matches('.pw-tab')?document.activeElement.id:null;this.replaceChildren();let crumb=el('div','pw-crumb');const back=link('Projects',location.pathname+'#projects','arrow-right','pw-back');back.addEventListener('click',e=>{if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();this.leave()}});crumb.append(back,el('span','pw-crumb-sep','/'),el('span','','Project workspace'));this.append(crumb);const p=this.summary?.project||(this.route?.valid?currentProject(this.route.id,this.route.token):null);
    if(!p||this.error&&/registration|scope changed/.test(this.error)){const unavailable=el('div','pw-hero');unavailable.append(el('h1','','Project unavailable'),el('p','muted',this.error||'Select the current registration from Projects.'));this.append(unavailable);return}
-   const header=el('div','pw-header');const title=el('div','pw-heading');const registered=currentProject(this.route.id,this.route.token);let mark=registered&&window.HQProjectIdentity?HQProjectIdentity.node(registered,24,'pw-project-mark',true):el('span','pw-project-mark');if(!mark.children.length)mark.append(ico('folder',24));let names=el('div','pw-heading-copy');let h=el('h1','',p.name||'Project #'+p.id);h.tabIndex=-1;names.append(h);let context=el('div','pw-context');if(p.status)context.append(badge(p.status));context.append(el('span','muted',`Project #${this.route.id}`));let branch=null;try{const pref=typeof pickerPrefs==='function'?pickerPrefs():{};if(pref.activeToken===this.route.token&&typeof pref.branch==='string'&&pref.branch.length<=120&&!/(?:secret|token|password|credential|https?:\/\/)/i.test(pref.branch))branch=pref.branch}catch(_){}const branchLabel=this.summary?.project?.branch?`Recorded branch · ${this.summary.project.branch}`:branch?`Board branch at selection · ${branch}`:'Branch not recorded';let branchEl=el('span','pw-branch');branchEl.append(ico('git-branch',14),el('span','',branchLabel));context.append(branchEl);names.append(context);title.append(mark,names);header.append(title);const actions=el('div','pw-actions');if(typeof pickerPrefs==='function'&&typeof pickerStar==='function'){let starred=false;try{starred=pickerPrefs().favorites.includes(this.route.token)}catch(_){}const fav=button(starred?'Favorite':'Add favorite',()=>{if(currentProject(this.route.id,this.route.token))pickerStar(this.route.id)},starred?'check':'plus');fav.id='picker-star';fav.setAttribute('aria-pressed',String(starred));actions.append(fav)}actions.append(button('Open board',()=>this.openBoard(),'list-checks'),button('Refresh',()=>this.reload(),'arrows-clockwise'));header.append(actions);this.append(header);
+   const header=el('div','pw-header');const title=el('div','pw-heading');const registered=currentProject(this.route.id,this.route.token);let mark=registered&&window.HQProjectIdentity?HQProjectIdentity.node(registered,24,'pw-project-mark',true):el('span','pw-project-mark');if(!mark.children.length)mark.append(ico('folder',24));let names=el('div','pw-heading-copy');let h=el('h1','',p.name||'Project #'+p.id);h.tabIndex=-1;names.append(h);let context=el('div','pw-context');if(p.status)context.append(badge(p.status));context.append(el('span','muted',`Project #${this.route.id}`));let branch=null;try{const pref=typeof pickerPrefs==='function'?pickerPrefs():{};if(pref.activeToken===this.route.token&&typeof pref.branch==='string'&&pref.branch.length<=120&&!/(?:secret|token|password|credential|https?:\/\/)/i.test(pref.branch))branch=pref.branch}catch(_){}const branchLabel=this.summary?.project?.branch?`Recorded branch · ${this.summary.project.branch}`:branch?`Board branch at selection · ${branch}`:'Branch not recorded';let branchEl=el('span','pw-branch');branchEl.append(ico('git-branch',14),el('span','',branchLabel));context.append(branchEl);names.append(context);title.append(mark,names);header.append(title);const actions=el('div','pw-actions');if(typeof pickerPrefs==='function'&&typeof pickerStar==='function'){let starred=false;try{starred=pickerPrefs().favorites.includes(this.route.token)}catch(_){}const fav=button(starred?'Favorite':'Add favorite',()=>{if(currentProject(this.route.id,this.route.token))pickerStar(this.route.id)},starred?'check':'plus');fav.id='picker-star';fav.setAttribute('aria-pressed',String(starred));actions.append(fav)}if(this.route.tab==='tasks'&&typeof Tasks==='function'){
+    actions.append(button(this.boardOpen()?'Task history':'Task board',()=>{this.state.history=!this.state.history;this.reload({reuse:true})},'list-checks'));
+   }else actions.append(button('Open board',()=>this.openBoard(),'list-checks'));
+   actions.append(button('Refresh',()=>this.boardOpen()?load():this.reload(),'arrows-clockwise','btn pw-refresh'));header.append(actions);this.append(header);
    const tabs=el('nav','pw-tabs');tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','Project workspace sections');PROJECT_WORKSPACE_TABS.forEach((tab,i)=>{let a=link(TAB_LABELS[tab],projectWorkspaceURL(this.route.id,this.route.token,tab),'','pw-tab');a.setAttribute('role','tab');a.id='pw-tab-'+tab;a.setAttribute('aria-controls','pw-panel');a.setAttribute('aria-selected',String(tab===this.route.tab));a.tabIndex=tab===this.route.tab?0:-1;a.addEventListener('click',e=>{if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();if(tab!==this.route.tab){this.goTab(tab);if(e.detail===0)document.getElementById('pw-tab-'+tab)?.focus({preventScroll:true})}}});a.addEventListener('keydown',e=>{if(e.key===' '){e.preventDefault();if(tab!==this.route.tab){this.goTab(tab);document.getElementById('pw-tab-'+tab)?.focus({preventScroll:true})}return}const target=e.key==='Home'?0:e.key==='End'?PROJECT_WORKSPACE_TABS.length-1:e.key==='ArrowRight'?(i+1)%PROJECT_WORKSPACE_TABS.length:e.key==='ArrowLeft'?(i+PROJECT_WORKSPACE_TABS.length-1)%PROJECT_WORKSPACE_TABS.length:-1;if(target>=0){e.preventDefault();tabs.children[target].focus({preventScroll:true});tabs.children[target].scrollIntoView({block:'nearest',inline:'nearest'})}});tabs.append(a)});this.append(tabs);if(focusedTab)this.querySelector('#'+focusedTab)?.focus({preventScroll:true});requestAnimationFrame(()=>{const active=tabs.querySelector('[aria-selected=true]');if(active&&tabs.scrollWidth>tabs.clientWidth){tabs.scrollLeft=Math.max(0,active.offsetLeft-tabs.offsetLeft-(tabs.clientWidth-active.offsetWidth)/2)}});
    const body=el('div','pw-body');body.id='pw-panel';body.setAttribute('role','tabpanel');body.setAttribute('aria-labelledby','pw-tab-'+this.route.tab);body.setAttribute('aria-live','polite');
-   if(this.loading)body.append(empty('Reading project…',''));
+   if(this.boardOpen()&&registered){
+     body.innerHTML=Tasks(registered);
+     this.append(body);if(taskMode==='Board')wireTaskBoard();usePicker();return
+   }
+   if(this.loading){body.setAttribute('aria-busy','true');body.append(el('div','pw-skeleton'))}
    else if(this.error){body.append(empty('Records unavailable',this.error),button(this.error.startsWith('Project history changed')?'Reload first page':'Retry',()=>this.reload(),'arrows-clockwise'))}
    else if(this.summary){if(this.route.tab==='summary')body.append(this.summaryView());else if(this.route.tab==='analytics')body.append(HQProjectAnalytics.view(this));else if(this.route.tab==='materials')body.append(HQProjectMaterials.view(this.route));else if(this.route.tab==='settings')body.append(this.settingsView());else body.append(this.historyView())}
    this.append(body);usePicker()
   }
   summaryView(){const d=this.summary,p=d.project,c=d.counts||{},wrap=el('div','pw-summary');const brief=el('div','pw-brief');if(p.summary)brief.append(el('p','',p.summary));if(p.note){let note=el('div','pw-note');note.append(el('strong','','Last recorded note'),el('p','',p.note));brief.append(note)}if(brief.children.length)wrap.append(brief);if(c&&d.coverage?.mission_history_withheld_count>0){const coverage=el('div','pw-coverage',`${num(d.coverage.mission_history_withheld_count)} legacy mission records excluded: current creation registration not established.`);wrap.append(coverage)}
    const cards=el('div','pw-metrics');for(const [label,value,description,icon] of [['Open tasks',c.open_tasks,'Board tasks','list-checks'],['Current verified',c.current_verified_tasks,typeof c.mission_tasks==='number'?`of ${c.mission_tasks} mission tasks · current proof`:'Current proof only','shield-check'],['Run attempts',c.runs,'','clock'],['Journal records',c.journal,'','notebook']]){let card=el('div','pw-metric'+(label==='Current verified'&&known(value)&&value>0?' pw-verified-metric':''));card.append(ico(icon,19),el('span','pw-metric-label',label),el('strong','pw-num',num(value)));if(description)card.append(el('small','muted',description));cards.append(card)}wrap.append(cards);
-   const grids=el('div','pw-grid');let attention=panel('Needs attention');const states=d.tasks_by_status||{},missions=d.mission_tasks_by_status||{};
+   const grids=el('div','pw-grid');
+   let attention=panel('Needs attention');const states=d.tasks_by_status||{},missions=d.mission_tasks_by_status||{};
    const signals=[['Blocked',states.blocked,'blocked'],['Overdue',c.overdue_tasks,'overdue'],['In review',states.review,'review'],['Failed mission tasks',missions.failed,'failed']];
    const indicators=el('div','pw-attention-indicators');for(const [label,value,status] of signals){const item=el('div','pw-attention-indicator'+(known(value)&&value>0?' pw-'+tone(status):''));item.append(ico('warning',15),el('strong','',measured(value)),el('span','',label));indicators.append(item)}attention.append(indicators);
    const attentionRows=Array.isArray(d.attention)?d.attention.filter(item=>['blocked','review','failed'].includes(item.status)||isOverdue(item)):[];
    if(!attentionRows.length){const active=signals.some(([,value])=>known(value)&&value>0);attention.append(empty(active?'No flagged board tasks in this preview':signals.every(([,value])=>known(value))?'No items need attention':'Attention records unavailable',''))}
    else for(const item of attentionRows){const row=el('div','pw-activity-row pw-attention-row');const name=item.title||item.label||((item.task_id||item.id)?`Task #${item.task_id||item.id}`:'Recorded item');const mark=el('div','pw-attention-title');mark.append(el('strong','',name));const marks=el('div','pw-inline-facts');marks.append(badge(item.status||'unknown'));if(isOverdue(item))marks.append(badge('overdue'));mark.append(marks);row.append(mark);if(item.due)row.append(el('span',isOverdue(item)?'pw-overdue-label':'muted','Due '+item.due));if(item.reason)row.append(el('p','muted',item.reason));const taskId=item.task_id||item.id;if(scopedTask(taskId,this.route))row.append(button('Open task',()=>this.openTask(taskId),'arrow-right','btn sm pw-task-open'));attention.append(row)}
-   attention.append(button('Browse scoped tasks',()=>this.goTab('tasks'),'arrow-right','btn sm'));grids.append(attention);
-   const activity=panel('Recent activity');const journal=Array.isArray(d.recent_activity?.journal)?d.recent_activity.journal:[],runs=Array.isArray(d.recent_activity?.runs)?d.recent_activity.runs:[];if(!journal.length&&!runs.length)activity.append(empty('No recent activity',''));for(const j of journal.slice(0,4))activity.append(this.journalRow(j,true));for(const r of runs.slice(0,3))activity.append(this.runRow(r,true));activity.append(button('Open journal history',()=>this.goTab('journal'),'arrow-right','btn sm'));grids.append(activity);
+   attention.append(button('Browse scoped tasks',()=>this.goTab('tasks'),'arrow-right','btn sm'));
+   const activity=panel('Recent activity');const journal=Array.isArray(d.recent_activity?.journal)?d.recent_activity.journal:[],runs=Array.isArray(d.recent_activity?.runs)?d.recent_activity.runs:[];if(!journal.length&&!runs.length)activity.append(empty('No recent activity',''));for(const j of journal.slice(0,4))activity.append(this.journalRow(j,true));for(const r of runs.slice(0,3))activity.append(this.runRow(r,true));activity.append(button('Open journal history',()=>this.goTab('journal'),'arrow-right','btn sm'));
    const deals=panel('Linked deals'),data=d.deals;
    if(!data||typeof data.count!=='number')deals.append(empty('Deal records unavailable',''));
    else if(!data.count)deals.append(empty('No linked deals','Link a lead from Clients.'));
@@ -128,9 +240,9 @@ function ProjectWorkspace(){return '<hq-project-workspace></hq-project-workspace
     for(const item of data.items||[]){const row=el('div','pw-activity-row');row.append(el('strong','',item.client||'Unnamed client'),el('span','',money(item)));if(item.title)row.append(el('p','muted',item.title));if(item.payments?.length)row.append(el('p','muted','Recorded: '+item.payments.map(money).join(' · ')));deals.append(row)}
     if(data.more)deals.append(el('small','muted','Latest 30 linked deals displayed.'));
    }
-   grids.append(deals);
-   const work=panel('Work records');const details=el('div','pw-facts');for(const [label,value] of [['Board tasks',c.tasks],['Root tasks',c.root_tasks],['Subtasks',c.subtasks],['Missions',c.missions],['Proof records',c.proofs],['Sessions',c.sessions]])details.append(field(label,num(value)));work.append(details);grids.append(work);
-   const usage=panel('Usage coverage');usage.append(field('Imported receipts',num(c.usage_imports)),field('Native observations',num(c.native_usage_observations)),button('Inspect usage',()=>this.goTab('usage'),'arrow-right','btn sm'));grids.append(usage);wrap.append(grids);return wrap
+   const work=panel('Work records');const details=el('div','pw-facts');for(const [label,value] of [['Board tasks',c.tasks],['Root tasks',c.root_tasks],['Subtasks',c.subtasks],['Missions',c.missions],['Proof records',c.proofs],['Sessions',c.sessions]])details.append(field(label,num(value)));work.append(details);
+   const usage=panel('Usage coverage');usage.append(field('Imported receipts',num(c.usage_imports)),field('Native observations',num(c.native_usage_observations)),button('Inspect usage',()=>this.goTab('usage'),'arrow-right','btn sm'));activity.classList.add('pw-feed');attention.classList.add('pw-priorities');
+   grids.append(work,deals,usage);wrap.append(attention,grids,activity);return wrap
   }
   controls(stream){const st=streamState(this.state),form=el('form','pw-filters');form.setAttribute('aria-label','Filter project history');const id='pw-filter-'+this.serial;function add(label,name,type,options){const wrap=el('div','pw-field'),lab=el('label','',label);lab.htmlFor=id+'-'+name;let inp;if(options){inp=el('select');inp.setAttribute('data-hq-picker','');inp.setAttribute('data-hq-label',label);for(const [v,t] of options){const o=el('option','',t);o.value=v;inp.append(o)}}else{inp=el('input');inp.type=type||'text';if(inp.type==='text'){inp.maxLength=100;inp.autocomplete='off'}}inp.name=name;inp.id=id+'-'+name;inp.value=st.filters[name]||'';wrap.append(lab,inp);form.append(wrap)}
    if(stream==='tasks')add('Status','status',null,[['','All statuses'],...['todo','doing','review','blocked','done','drop'].map(s=>[s,statusLabel(s)])]);
@@ -148,7 +260,7 @@ function ProjectWorkspace(){return '<hq-project-workspace></hq-project-workspace
   record(title,meta,current){let row=el('article','pw-record');let top=el('div','pw-record-top');let copy=el('div','pw-record-copy');copy.append(el('strong','',title));if(meta)copy.append(el('span','muted pw-record-meta',meta));top.append(copy);if(current)top.append(current);row.append(top);return row}
   codeSHA(row,value){const v=sha(value);if(!v)return;let code=el('code','pw-sha',v);code.title=v;row.append(code)}
   taskRow(t){const row=this.record(t.title||`Task #${display(t.id)}`,`#${display(t.id)} · ${t.parent_id?'Subtask of #'+t.parent_id:'Root task'} · ${timeValue(t.created_at)}`,badge(t.status));const facts=el('div','pw-inline-facts');if(t.priority!==null&&t.priority!==undefined)facts.append(el('span','',`Priority ${t.priority}`));if(t.due){facts.append(el('span',isOverdue(t)?'pw-overdue-label':'','Due '+t.due));if(isOverdue(t))facts.append(badge('overdue'));}if(t.started_at)facts.append(el('span','','Started '+timeValue(t.started_at)));if(t.done_at)facts.append(el('span','','Closed '+timeValue(t.done_at)));if(t.assignee)facts.append(el('span','','Assigned '+t.assignee));row.append(facts);if(scopedTask(t.id,this.route))row.append(button('Open task',()=>this.openTask(t.id),'arrow-right','btn sm pw-task-open'));else row.append(el('small','muted','History record'));return row}
-  journalRow(j,compact=false){let row=compact?el('article','pw-activity-row'):this.record(`${statusLabel(j.kind)} · #${display(j.id)}`,`${timeValue(j.ts)} · ${display(j.actor_kind)}`,badge(j.kind));if(compact){row.append(el('strong','',statusLabel(j.kind)),el('span','muted',timeValue(j.ts)))}if(j.preview)row.append(el('p','pw-preview',j.preview));else if(j.preview_withheld)row.append(el('p','muted','Preview withheld'));if(j.task_id&&scopedTask(j.task_id,this.route))row.append(button('Task #'+j.task_id,()=>this.openTask(j.task_id),'arrow-right','btn sm'));return row}
+  journalRow(j,compact=false){let row=compact?el('article','pw-activity-row'):this.record(`${statusLabel(j.kind)} · #${display(j.id)}`,`${timeValue(j.ts)} · ${display(j.actor_kind)}`,badge(j.kind));if(compact){row.classList.add('pw-journal-line');row.append(el('strong','',statusLabel(j.kind)),el('span','muted',timeValue(j.ts)))}if(j.preview)row.append(el('p','pw-preview',j.preview));else if(j.preview_withheld)row.append(el('p','muted','Preview withheld'));if(j.task_id&&scopedTask(j.task_id,this.route))row.append(button('Task #'+j.task_id,()=>this.openTask(j.task_id),'arrow-right','btn sm'));return row}
   runRow(r,compact=false){let row=compact?el('article','pw-activity-row'):this.record(`Attempt #${display(r.id)}`,`Mission #${display(r.mission_id)} · Task #${display(r.task_id)} · ${timeValue(r.created_at)}`,badge(r.lease_expired===true?'expired':r.status==='verified'&&r.proof_current===false?'review':r.status,r.status==='verified'&&r.proof_current===false?'Recorded verified · proof not current':null));if(compact){row.append(el('strong','',`Attempt #${display(r.id)}`),badge(r.lease_expired===true?'expired':r.status==='verified'&&r.proof_current===false?'review':r.status,r.status==='verified'&&r.proof_current===false?'Recorded verified · proof not current':null),el('span','muted',timeValue(r.created_at)))}const rt=r.runtime||{};let facts=el('div','pw-inline-facts');if(rt.health)facts.append(el('span','','Runtime '+statusLabel(rt.health).toLowerCase()));if(r.provider&&r.provider!=='unknown')facts.append(el('span','',r.provider+(r.model?' · '+r.model:'')));if(r.role&&r.role!=='unknown')facts.append(el('span','',r.role));if(rt.started_at)facts.append(el('span','','Started '+timeValue(rt.started_at)));if(rt.last_ping_at)facts.append(el('span','','Last heartbeat '+timeValue(rt.last_ping_at)));if(rt.ended_at||r.ended_at)facts.append(el('span','','Ended '+timeValue(rt.ended_at||r.ended_at)));if(rt.health==='ended'&&Number.isInteger(rt.exit_code))facts.append(el('span','','Exit '+rt.exit_code));row.append(facts);if(sha(r.checkpoint_sha))this.codeSHA(row,r.checkpoint_sha);if(!compact){let a=el('div','pw-row-actions');if(scopedMission(r,this.route))a.append(button('Open mission',()=>this.openMission(r),'target','btn sm'));if(ident(r.id)&&sha(r.checkpoint_sha))a.append(link('Inspect proof',`/review/${r.id}#evidence`,'shield-check','btn sm'),link('Open diff',`/review/${r.id}#diff`,'git-branch','btn sm'));row.append(a)}return row}
   flagshipView(){
    const panelEl=panel('Verification');panelEl.classList.add('pw-flagship');panelEl.dataset.flagship='';const v=this.flagship;

@@ -1,45 +1,83 @@
 # Browser workspace gallery
 
-Captured on December 25, 2026 using fictional projects. Some controls have changed since these screenshots were taken. See the [dashboard guide](dashboard.md) for setup.
+These screenshots show the 0.8 development preview on a disposable local workspace. Project names, account quota, agent records and other scenario data are fictional. Verification evidence, when shown, was produced in a disposable Git fixture. No personal project folders, API keys, account records, or real usage numbers are included. The screenshots do not certify a signed native release.
 
-## Overview (dark)
+See the [setup guide](../README.md#install) and [dashboard guide](dashboard.md).
 
-Actual development preview dashboard with fictional local workspace data or bundled capability metadata; no live provider or account state.
+## Overview — light
 
-![Development preview: Overview dark](img/overview-development-preview.png)
+The local dashboard with fictional projects and current navigation.
 
-## Projects (dark)
+![Overview — light — Agent HQ preview using synthetic data](img/overview-light.png)
 
-Actual development preview project directory, using fictional sample data.
+## Overview — dark
 
-![Development preview: Projects dark](img/projects-development-preview.png)
+Same synthetic workspace in dark mode.
 
-## Project workspace (dark)
+![Overview — dark — Agent HQ preview using synthetic data](img/overview-dark.png)
 
-Actual development preview project detail; fictional workspace task, journal and session metadata, not live project or provider data.
+## Projects
 
-![Development preview: Project workspace dark](img/project-workspace-development-preview.png)
+Project directory, favorite projects and status summary.
 
-## Tasks (dark)
+![Projects — Agent HQ preview using synthetic data](img/projects-light.png)
 
-Actual development preview dashboard with fictional local workspace data or bundled capability metadata; no live provider or account state.
+## Project workspace
 
-![Development preview: Tasks dark](img/tasks-development-preview.png)
+Current project summary with scoped records and status totals.
 
-## Workstream (dark)
+![Project workspace — Agent HQ preview using synthetic data](img/project-workspace-light.png)
 
-Actual development preview scoped workstream, selected fictional project; no background scanning or execution.
+## Tasks
 
-![Development preview: Workstream dark](img/workstream-development-preview.png)
+Project-scoped board with visible subtask statuses.
 
-## Capabilities (dark)
+![Tasks — Agent HQ preview using synthetic data](img/tasks-light.png)
 
-Actual development preview dashboard with fictional local workspace data or bundled capability metadata; no live provider or account state.
+## Task board — dark
 
-![Development preview: Capabilities dark](img/capabilities-development-preview.png)
+The same scoped synthetic task board in dark mode.
 
-## Overview (light)
+![Task board dark — synthetic Agent HQ workspace](img/tasks-dark.png)
 
-Actual development preview dashboard with fictional local workspace data or bundled capability metadata; no live provider or account state.
+## Agents
 
-![Development preview: Overview light](img/overview-light-development-preview.png)
+Agent metadata in the synthetic workspace.
+
+![Agents — Agent HQ preview using synthetic data](img/agents-light.png)
+
+## Workstream
+
+Project-scoped operational records and review state.
+
+![Workstream — Agent HQ preview using synthetic data](img/workstream-light.png)
+
+## Journal
+
+Recorded events and decisions in the disposable workspace.
+
+![Journal — synthetic Agent HQ workspace](img/journal-light.png)
+
+## Proofs
+
+Verification evidence from a disposable fixture repository.
+
+![Proofs — Agent HQ preview using synthetic data](img/proofs-light.png)
+
+## Capabilities
+
+Local capability inventory; presence does not grant authorization.
+
+![Capabilities — Agent HQ preview using synthetic data](img/capabilities-light.png)
+
+## Usage limits
+
+Synthetic sample remaining quota and reset times. No real provider account.
+
+![Usage limits — Agent HQ preview using synthetic data](img/limits-light.png)
+
+## Mobile
+
+Project workspace at a 390px mobile viewport.
+
+![Mobile — Agent HQ preview using synthetic data](img/mobile-project.png)

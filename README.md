@@ -3,32 +3,39 @@
 <p align="center"><strong>Keep the work. Prove what ships.</strong></p>
 <p align="center">Free, open-source workspace for coding agents. Recover interrupted work and verify the exact commit before shipping.</p>
 <p align="center">
-  <a href="https://agent.atoms.solutions/#start"><img src="docs/brand/cta-install.png" alt="Install Agent HQ" width="204"></a>
+  <a href="#install"><img src="docs/brand/cta-install.png" alt="Install Agent HQ from source" width="204"></a>
   <a href="https://agent.atoms.solutions/"><img src="docs/brand/cta-website.png" alt="Visit the Agent HQ website" width="204"></a>
   <a href="https://github.com/romanov-d/agent-hq/releases"><img src="docs/brand/cta-releases.png" alt="View GitHub releases" width="204"></a>
 </p>
-<p align="center"><a href="https://agent.atoms.solutions/#start"><strong>Install Agent HQ</strong></a> · <a href="https://agent.atoms.solutions/">Website</a> · <a href="https://github.com/romanov-d/agent-hq/releases">Releases</a> · <a href="#open-your-dashboard">Quickstart</a> · <a href="#verification-modules">Modules</a> · <a href="LICENSE">MIT</a></p>
+<p align="center"><a href="#install"><strong>Install from source</strong></a> · <a href="https://agent.atoms.solutions/">Website</a> · <a href="https://github.com/romanov-d/agent-hq/releases">Releases</a> · <a href="#open-your-dashboard">Quickstart</a> · <a href="#verification-modules">Modules</a> · <a href="LICENSE">MIT</a></p>
+<p align="center">
+  <a href="https://github.com/romanov-d/agent-hq/actions/workflows/test.yml"><img alt="Automated test workflow" src="https://github.com/romanov-d/agent-hq/actions/workflows/test.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/romanov-d/agent-hq/actions/workflows/desktop.yml"><img alt="Desktop packaging workflow" src="https://github.com/romanov-d/agent-hq/actions/workflows/desktop.yml/badge.svg?branch=main"></a>
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-243b53"></a>
+</p>
 <p align="center"><img src="docs/brand/agent-hq-ascii-cover.png" alt="Agent HQ — Keep the work. Prove what ships." width="530"></p>
 
 Agent HQ coordinates your coding work in a local workspace. Run tasks in isolated Git worktrees, recover from saved checkpoints, and keep independent verification evidence. Bring your own agent; the released native worker integration supports Codex CLI. No hosted account or provider key is required for the offline demos.
 
-**[v0.8.0](https://github.com/romanov-d/agent-hq/releases/tag/v0.8.0)** · [Open the dashboard](#open-your-dashboard) · [Explore six modules](#verification-modules) · [Try a demo](#try-it-without-an-account)
+**[Latest published release: v0.7.1](https://github.com/romanov-d/agent-hq/releases/tag/v0.7.1)** · [Open the dashboard](#open-your-dashboard) · [Explore six modules](#verification-modules) · [Try a demo](#try-it-without-an-account)
+
+> The interface below is the current **0.8 development preview**, not a released desktop binary. Agent HQ is local-first and MIT-licensed; no hosted account or API key is required to explore the offline workspace. Native worker execution currently supports Codex CLI.
 
 ## Install
 
-**[Download for macOS or Windows](https://github.com/romanov-d/agent-hq/releases/tag/v0.8.0)**. The desktop app includes Python, runs a local server and opens your default browser. Install Git separately for repository import. Use **Search** or **⌘ K / Ctrl K** to find pages, projects and tasks. Choose **Compact** on the task board or list to fit more work on screen.
-
-- **Mac** — choose arm64 for Apple silicon or x86_64 for Intel. Open the disk image, copy Agent HQ to Applications, then launch it. The app has a local ad-hoc signature without Apple notarization.
-- **Windows x64** — run the per-user installer, then open Agent HQ from Start. The installer is unsigned.
-- Compare your download with SHA256SUMS on the release. If the OS blocks the download, keep its security settings. The source workflow below supports macOS and Linux, including the CLI. Stop the desktop server from its controller before switching versions.
-
-**macOS and Linux with Python 3.8+ and Git** — review [the installer](install.sh) before running it.
+**Current source preview** (macOS or Linux, Python 3.8+ and Git):
 
 ```sh
-curl -fsSL https://agent.atoms.solutions/install.sh | sh
+git clone https://github.com/romanov-d/agent-hq.git
+cd agent-hq
+python3 -I bin/agent-hq ui
 ```
 
-No sudo or account required. Reopen with `python3 -I "$HOME/.local/share/agent-hq/current/bin/agent-hq" ui`. Each revision lives in its own directory under `~/.local/share/agent-hq/releases`. Set `AGENTHQ_INSTALL_ONLY=1` on the shell to skip launching. The desktop builds cover the browser workspace. Use the macOS/Linux source CLI for worker execution, MCP registration, isolated verification and demos that start Python subprocesses.
+Open [http://127.0.0.1:7788](http://127.0.0.1:7788) on the same computer. Use **⌘ K / Ctrl K** to search and switch between Board and List inside a project.
+
+**Stable source release**: use the reviewed [v0.7.1 release](https://github.com/romanov-d/agent-hq/releases/tag/v0.7.1), or download a copy of [install.sh](install.sh), review it, and run `sh install.sh`. The script is pinned to the v0.7.1 commit, installs without administrator permissions, and preserves your workspace. It does not silently install the unreleased preview.
+
+**Desktop builds:** the repository contains macOS and Windows packaging sources; release assets are not published yet. Do not bypass OS security warnings or use an unverified download. Source builds are described in [desktop](desktop/). The optional [native macOS window (source preview)](desktop/local-mac/README.md) connects to an existing local HQ service. It has been validated on Apple silicon; no notarized public download is available.
 
 ## Verification modules
 
@@ -47,22 +54,22 @@ Open **Verification → Crash Lab** for project reports or **Verification → Ev
 
 ## Inside the dashboard
 
-These screenshots show the browser workspace with fictional projects and sample data.
+The current workspace groups project navigation and operational views, keeps task counts consistent across Board and List, and keeps work in your local database. Screenshots below show **the actual interface with fictional projects and synthetic provider usage**, never a real account.
 
-![Agent HQ — Overview](docs/img/overview-development-preview.png)
+![Agent HQ overview in light mode with fictional workspace records](docs/img/overview-light.png)
 
 <table>
 <tr>
-<td width="50%"><a href="docs/img/project-workspace-development-preview.png"><img src="docs/img/project-workspace-development-preview.png" alt="Development preview: project workspace" width="100%"></a><br><strong>Project workspace</strong></td>
-<td width="50%"><a href="docs/img/tasks-development-preview.png"><img src="docs/img/tasks-development-preview.png" alt="Development preview: task board" width="100%"></a><br><strong>Task board</strong></td>
+<td width="50%"><a href="docs/img/project-workspace-light.png"><img src="docs/img/project-workspace-light.png" alt="Project summary and project workspace, synthetic data" width="100%"></a><br><strong>Project workspace</strong></td>
+<td width="50%"><a href="docs/img/tasks-light.png"><img src="docs/img/tasks-light.png" alt="Project task board with status columns and child tasks" width="100%"></a><br><strong>Task board</strong></td>
 </tr>
 <tr>
-<td><a href="docs/img/workstream-development-preview.png"><img src="docs/img/workstream-development-preview.png" alt="Development preview: workstream" width="100%"></a><br><strong>Workstream</strong></td>
-<td><a href="docs/img/projects-development-preview.png"><img src="docs/img/projects-development-preview.png" alt="Development preview: project directory" width="100%"></a><br><strong>Projects</strong></td>
+<td><a href="docs/img/workstream-light.png"><img src="docs/img/workstream-light.png" alt="Scoped workstream and verification records, synthetic data" width="100%"></a><br><strong>Workstream</strong></td>
+<td><a href="docs/img/projects-light.png"><img src="docs/img/projects-light.png" alt="Project directory with fictional projects" width="100%"></a><br><strong>Projects</strong></td>
 </tr>
 </table>
 
-[Light theme](docs/img/overview-light-development-preview.png) · [Capabilities preview](docs/img/capabilities-development-preview.png) · [Dashboard gallery](docs/development-preview.md) · [v0.6.0 gallery](docs/dashboard.md)
+[Dark theme](docs/img/overview-dark.png) · [Dark task board](docs/img/tasks-dark.png) · [Journal](docs/img/journal-light.png) · [Agents](docs/img/agents-light.png) · [Proofs](docs/img/proofs-light.png) · [Capabilities](docs/img/capabilities-light.png) · [Usage limits](docs/img/limits-light.png) · [Mobile project](docs/img/mobile-project.png) · [Complete gallery](docs/development-preview.md)
 
 ## Why Agent HQ exists
 
@@ -145,9 +152,9 @@ The local Runtime page reads project-scoped durable jobs, budget reservations, w
 - [Self-host backup/restore and packaging](docs/self-hosting.md), [private owner TLS access](docs/private-access.md) and [local mobile pairing UI](docs/mobile-http.md).
 - [Worker enrollment](docs/remote-workers.md), [team access roles](docs/team-access.md) and [audit ledger](docs/audit-ledger.md).
 
-![Runtime operations with synthetic project-scoped records](docs/img/dashboard-runtime-p2.png)
+![Historical P2 runtime operations with synthetic project-scoped records](docs/img/dashboard-runtime-p2.png)
 
-*Local prototype, synthetic workspace and jobs. Remote execution and OS isolation are explicitly unverified.*
+*Historical P2 capture: local prototype, synthetic workspace and jobs. Remote execution and OS isolation are explicitly unverified.*
 
 Remote execution, live operating-system isolation, production secret delivery and public/enterprise ingress are **not verified**. Docker/VM adapters fail closed when no supported runtime exists. Keep the legacy UI on loopback; the separate private/mobile TLS mode is explicitly local-only. No paid provider subscription or API key is required to exercise the included synthetic tests.
 
@@ -167,7 +174,7 @@ Open the Engineering group and choose **Ecosystem demo**. The project includes a
 - [Artifact workbench and source-linked map](docs/artifact-workbench.md), [portable Ed25519 proof exchange](docs/proof-attestation.md), [offline evaluation garden](docs/evals.md).
 - [Routing and release gates](docs/routing-release.md), [offline provider delivery receipts](docs/integration-events.md), [OIDC boundary](docs/oidc.md).
 
-![Actual local workflow builder with synthetic scoped package references](docs/img/dashboard-workflow-p3.png)
+![Historical P3 local workflow builder with synthetic scoped package references](docs/img/dashboard-workflow-p3.png)
 
 The local marketplace is data-only; actual third-party execution, external publisher trust, provider auth, network delivery, production OIDC and public enterprise ingress remain separate unverified gates.
 
@@ -222,7 +229,7 @@ Mission launches and independent verification are operator-authorized CLI operat
 | [Visual Proof](docs/visual-proof.md) | Optional actual browser screenshots, measured layout/keyboard checks, accessibility and pixel comparison |
 | [Workspace](docs/dashboard.md#workspace) | Persistent projects, board/list tasks, journal, recorded sessions, deals and recorded payments |
 | [Capabilities & access](docs/dashboard.md#tools) | Actual packaged MCP tools, hooks, local presence checks and recorded historical compatibility evidence |
-| [Eight bundled skills](#skills) | Workflow guidance from task planning and debugging through review, security and release rehearsal |
+| [Thirteen bundled skills](#skills) | Workflow guidance from task planning and debugging through review, security and release rehearsal |
 
 See the [component architecture and execution boundaries](docs/architecture.md) for the module-level map.
 
@@ -238,20 +245,22 @@ Agent HQ separates project state and verification from the agent that writes the
 | Other MCP-capable coding agents (for example Claude Code, Cursor or OpenCode) | The local stdio server and [typed agent-first history](docs/agent-history.md) are provider-neutral. Generic MCP origin is recorded as `mcp`, not Codex. Individual clients, native authentication, hooks and supervised workers are not validated for these providers |
 | Other command-line agents | No native execution adapter yet; use the local CLI and verification tooling separately |
 
-The dashboard does not connect to a model provider or grant a model subscription. Future adapters should preserve explicit execution authorization, isolated worktrees, checkpoints, and exact-commit verification.
+The workspace does not require a model account. Optional account-usage reads use the installed CLI after opt-in; they do not invoke a model or grant a subscription. Future adapters should preserve explicit execution authorization, isolated worktrees, checkpoints, and exact-commit verification.
 
 ## Connect your own Codex CLI
 
 Install and authenticate the official [Codex CLI](https://developers.openai.com/codex/cli/) separately. Keep the cloned Agent HQ repository in a stable location because the local MCP server and hooks refer to its files.
 
-**Option A: managed installation** (from the Agent HQ checkout):
+**Option A: managed setup** (macOS/Linux source installation): open **Agent setup** in the dashboard, review the selected changes and confirm. Connect Codex MCP and lifecycle hooks, opt in to quota display, or add managed guidance to one registered project. Setup is optional. On an existing manual registration, Agent HQ will not replace it; on Python 3.8–3.10 it may be unable to inspect an existing TOML configuration safely and will omit the GUI MCP action. [First-run setup and support boundaries](docs/first-run.md).
+
+The equivalent source CLI commands are:
 
 ```bash
 bin/agent-hq install
 bin/agent-hq doctor
 ```
 
-Restart Codex, review the local hooks with `/hooks`, and enable only the integration you trust. To remove Agent HQ's managed registrations use `bin/agent-hq uninstall`; this keeps the local database and unrelated config.
+Restart Codex, review the local hooks with `/hooks`, and enable only the integration you trust. To remove Agent HQ's managed registrations, use Agent setup or `bin/agent-hq uninstall` from the same checkout; this keeps the local database and unrelated config.
 
 **Option B: local marketplace plugin**, if supported by your Codex CLI. Use this *instead* of Option A; installing both can run hooks twice.
 
@@ -366,7 +375,7 @@ A producer passes its own smoke tests, but its latest response shape is incompat
 
 The synthetic demo actually executes all declared combinations, including an unaffected reporting consumer as a control. All three producer smoke tests pass. Across the two consumers, it measures **10 passing and 2 incompatible combinations**, no execution errors. The candidate breaks the old checkout; the compatible revision restores both versions. Both variants are handwritten, not AI-generated fixes.
 
-![Crash Lab compatibility matrix from the synthetic release demo](docs/img/crash-lab-v06.png)
+![Historical v0.6 Crash Lab compatibility matrix from the synthetic release demo](docs/img/crash-lab-v06.png)
 
 [Inspect the actual counterexample and both passing remedies](docs/img/crash-lab-remedies-v06.png).
 

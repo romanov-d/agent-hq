@@ -25,7 +25,7 @@ function currentWork(tasks){
       +'<strong>'+esc(task.title)+'</strong><span class="ov-now-detail">'+esc(detail)+'</span>'
       +icon('arrow-right',18)+'</button>';
   };
-  return '<section class="ov-now" aria-label="Current work">'+row(decisions,'Needs a decision','decision')+
+  return '<section class="ov-now" aria-label="Current work"><h2>Up next</h2>'+row(decisions,'Needs a decision','decision')+
     row(active,'In progress','active')+'</section>';
 }
 function overviewTask(t){
@@ -145,7 +145,7 @@ function Overview(){
     +(notes.length?'<div class="ov-note-list">'+notes.map(e=>{const p=proj(e.project_id);return '<article class="ov-note"><div class="ov-note-meta">'+esc(p?p.name:e.actor||'Journal')+'<span>'+esc(ago(e.ts))+'</span></div><p>'+esc(e.text.length>220?e.text.slice(0,220)+'…':e.text)+'</p></article>'}).join('')+'</div>':'<div class="ov-empty"><strong>No result notes</strong></div>')
     +'<p class="ov-section-note">Notes, not independent proof.</p></section>';
   return '<section class="overview"><div class="top"><div><h1>Overview</h1><p class="page-description">'+esc(new Date(S.today+'T12:00:00Z').toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric',timeZone:'UTC'}))+'</p></div></div>'
-    +(offline?'':currentWork(openTasks))+ovKpis(overview,offline)+'<div class="ov-layout">'+attentionInbox(data)+(!S.projects.length?'<div class="wb-onboard"><button type="button" class="btn primary" data-workbench-import>Choose a Git project</button></div>':'')+hero+missionList+queue+portfolio+history+journal+'</div></section>';
+    +ovKpis(overview,offline)+'<div class="ov-layout">'+attentionInbox(data)+(offline?'':currentWork(openTasks))+(!S.projects.length?'<div class="wb-onboard"><button type="button" class="btn primary" data-workbench-import>Choose a Git project</button></div>':'')+hero+missionList+queue+portfolio+history+journal+'</div></section>';
 }
 document.addEventListener('click',e=>{
   if(e.target.closest('[data-workbench-import]')){if(typeof openProjectImport==='function')openProjectImport();else navigate('Projects');return}

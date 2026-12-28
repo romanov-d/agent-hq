@@ -28,6 +28,11 @@ subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--windowed"
                 "--paths", "build", "--hidden-import", "hq_embedded",
                 "--add-data", "agenthq/schema.sql:agenthq", "--add-data", "agenthq/prices.json:agenthq",
                 "--add-data", "LICENSE:.", "desktop/launch.py"], check=True)
+# Claude invokes a console helper with piped stdin, independently of the GUI.
+helper_dir = Path("dist/Agent HQ.app/Contents/MacOS" if mac else "dist/Agent HQ")
+subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile",
+                "--console", "--name", "hq-claude-limits", "--distpath", str(helper_dir),
+                "bin/claude-limits.py"], check=True)
 if mac:
     app = Path("dist/Agent HQ.app")
     for key in ["CFBundleShortVersionString", "CFBundleVersion"]:

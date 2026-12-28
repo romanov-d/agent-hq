@@ -1,10 +1,13 @@
 # Changelog
 
-## 0.8.0 — 2026-12-28
+## 0.8.0 — development preview (unreleased)
 
-- Install on macOS or Linux with one command. Repeated installs preserve the workspace.
-- Launch the local browser workspace from a Mac disk image or Windows x64 installer with bundled Python. Git is separate. Desktop distributions are not vendor-signed or notarized.
+- Redesign the sidebar, project workspace, overview, task board and list with consistent project scopes and status counts, including children.
+- Add a project task board, project history and cached read-only project views; keep all existing task actions and revision checks.
+- Add explicit local agent setup for supported Codex CLI installations, project instructions, and optional usage-limit connections. Existing provider configuration is preserved.
 - Search pages, projects and tasks with Cmd/Ctrl+K. Switch board and list density, scan color-coded statuses and review grouped overview metrics.
+- Keep the installer script pinned to the latest published stable source. Review native packaging on each target platform before publishing desktop binaries.
+
 
 ## 0.7.1 — 2026-12-28
 

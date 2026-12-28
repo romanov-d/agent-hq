@@ -4,6 +4,7 @@
 <title>Agent HQ</title>
 <link rel="icon" href="/assets/brand.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/base.css">
+<link rel="stylesheet" href="/assets/onboarding.css">
 <link rel="stylesheet" href="/assets/missions.css">
 <link rel="stylesheet" href="/assets/workspace.css">
 <link rel="stylesheet" href="/assets/workstream.css">
@@ -28,16 +29,23 @@
 <div class="wrap">
   <aside class="sidebar" id="sidebar" aria-label="Agent HQ navigation">
     <div class="sidebar-top">
-      <div class="logo"><span class="brand-mark" data-brand-logo aria-hidden="true"></span><span class="shell-brand-name" data-brand-title>Agent HQ</span></div>
+    <div class="shell-project-container"><button type="button" class="shell-picker" id="shell-project" aria-label="Choose task board" title="Choose project and open Tasks"></button><select hidden id="shell-project-select" data-hq-picker data-hq-trigger="shell-project" data-hq-label="Open task board" data-hq-projects data-hq-search aria-label="Task board project"></select></div>
+      <button id="alerts" class="side-tool" type="button" title="Notifications" aria-label="Notifications" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 1 1 12 0c0 3 1 5 2 6q1 2-1 2H5q-2 0-1-2c1-1 2-3 2-6ZM10 21q2 2 4 0M12 2v2"/></svg></button>
       <button type="button" class="icon-btn nav-close" id="nav-close" aria-label="Close navigation"></button>
     </div>
     <img data-brand-banner hidden alt="" class="shell-brand-banner">
-    <div class="shell-project-container"><button type="button" class="shell-picker" id="shell-project" aria-label="Choose task board" title="Choose project and open Tasks"></button><select hidden id="shell-project-select" data-hq-picker data-hq-trigger="shell-project" data-hq-label="Open task board" data-hq-projects data-hq-search aria-label="Task board project"></select></div>
     <nav id="nav" aria-label="Main navigation"></nav>
     <div class="sidebar-foot">
-      <small class="shell-brand-attribution">Powered by Agent HQ</small>
-      <button type="button" id="theme" class="theme-action" title="Switch color theme" aria-label="Theme"><span class="theme-icon" aria-hidden="true"></span><span class="theme-label">Theme</span></button>
-      <div class="server-state" role="status" id="server-state"><i aria-hidden="true"></i><span>Connecting to local server</span></div>
+      <button id="limit-tile" type="button" aria-haspopup="dialog" aria-label="Usage limits"><span>Usage limits</span></button>
+      <div class="side-links"><a href="https://github.com/romanov-d/agent-hq#readme" target="_blank" rel="noopener noreferrer" title="Documentation" aria-label="Documentation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l5 5v15H5V2ZM14 2v6h5M9 12h6M9 16h6"/></svg><span>Documentation</span></a>
+      <button id="settings" class="theme-action" type="button" aria-label="Settings" title="Settings" data-view="Appearance"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4l.7 2.7 2 .9 2.5-1.1 2.1 3.6-2 2.1v3.6l2 2.1-2.1 3.6-2.5-1.1-2 .9L14 22h-4l-.7-2.7-2-.9-2.5 1.1-2.1-3.6 2-2.1v-3.6l-2-2.1 2.1-3.6 2.5 1.1 2-.9Z"/><circle cx="12" cy="12" r="3.3"/></svg><span>Settings</span></button>
+      <button id="agent-setup" class="theme-action" type="button" aria-label="Agent setup" title="Agent setup"><span>Agent setup</span></button>
+      <button id="theme" class="theme-action" type="button" aria-label="Theme"><span class="theme-icon" aria-hidden="true"></span><span class="theme-label">Theme</span></button></div>
+      <div class="side-account" hidden>
+      <div class="logo"><span class="brand-mark" data-brand-logo aria-hidden="true"></span><span class="shell-brand-name" data-brand-title>Agent HQ</span></div>
+        <div class="server-state" role="status" id="server-state"><i aria-hidden="true"></i><span>Connecting to local server</span></div>
+        <small class="shell-brand-attribution">Powered by Agent HQ</small>
+      </div>
     </div>
   </aside>
   <div class="stage" id="stage">
@@ -75,4 +83,9 @@
 <script src="/assets/rules-library.js"></script>
 <script src="/assets/branding.js"></script>
 <script src="/assets/start.js"></script>
+<dialog id="agent-onboarding" aria-labelledby="ao-title">
+  <h2 id="ao-title">Connect your agents</h2>
+  <div id="ao-content" aria-live="polite"></div>
+  <div id="ao-actions"><button type="button" id="ao-next" class="btn" hidden>Review</button><button type="button" id="ao-close" class="btn">Not now</button></div>
+</dialog><script src="/assets/onboarding.js"></script>
 </body></html>

@@ -48,8 +48,24 @@ def _write(path, obj):
                 file.unlink()
 
 
+def executable():
+    path = shutil.which("codex")
+    if path:
+        return path
+    if os.name == "posix":
+        # Official per-user CLI installs may not be visible to a GUI's PATH.
+        candidate = Path.home()/".local/bin/codex"
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    if sys.platform == "darwin":
+        candidate = Path("/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex")
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    return None
+
+
 def _codex(home, *args):
-    exe = shutil.which("codex")
+    exe = executable()
     if not exe:
         raise ValueError("Install the Codex CLI first; no MCP changes made.")
     # Run outside the user's current project so per-project MCP settings do not

@@ -1,0 +1,15 @@
+#agent-onboarding{width:min(440px,calc(100vw - 24px));max-height:85dvh;margin:auto;padding:24px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);box-shadow:0 12px 64px var(--shadow)}
+#agent-onboarding::backdrop{background:rgb(8 10 14 / 45%)}
+#ao-title{font:650 22px/1.2 var(--sans);margin:0 0 15px;letter-spacing:-.03em}
+#ao-content{display:grid;gap:12px}
+#ao-content section{background:var(--panel-2);border-radius:10px;padding:12px;display:grid;gap:8px}
+#ao-content p,#ao-content small{margin:0;color:var(--ink-3)}
+#ao-content label{display:flex;gap:8px;align-items:center;}
+#ao-content select{width:100%;padding:8px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r)}
+#ao-content pre{white-space:pre-wrap;max-height:140px;overflow:auto;font-size:12px;color:var(--ink-3)}
+#ao-actions{display:flex;gap:8px;margin-top:16px}
+#ao-next{background:var(--accent-solid);color:var(--accent-on);font-weight:550}
+#ao-close{background:var(--panel-2)}
+#agent-onboarding :is(button,input,select):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+#agent-setup{font:11.5px var(--sans);min-height:36px;padding:6px;border-radius:var(--r)}
+#agent-setup:hover{background:var(--hover)}

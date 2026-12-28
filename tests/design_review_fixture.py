@@ -4,7 +4,6 @@ import os
 from pathlib import Path
 import sys
 import threading
-from http.server import ThreadingHTTPServer
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from agenthq import core,issue_bridge,server,workbench
 from test_collab import Review
@@ -33,7 +32,7 @@ if __name__=="__main__":
         another=f.root/"AnotherWorkspace";another.mkdir()
         core.register(f.conn,str(another))
         os.environ["AGENTHQ_DB"]=str(f.root/"db")
-        with ThreadingHTTPServer(("127.0.0.1",0),server.Handler) as httpd:
+        with server.ThreadingHTTPServer(("127.0.0.1",0),server.Handler) as httpd:
             t=threading.Thread(target=httpd.serve_forever,daemon=True);t.start()
             print(json.dumps({"url":"http://127.0.0.1:%d"%httpd.server_port,"token":f.token,"pid":f.pid,
                               "attempt":old,"base":base,"head":head}),flush=True)

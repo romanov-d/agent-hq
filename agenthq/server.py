@@ -22,6 +22,8 @@ from agenthq import core, dashboard_catalog, workbench  # noqa: E402
 
 # Only these shipped assets may be requested; no URL-to-filesystem mapping.
 DASHBOARD_ASSETS = {
+    "/assets/onboarding.js": ("onboarding.js", "text/javascript; charset=utf-8"),
+    "/assets/onboarding.css": ("onboarding.css", "text/css; charset=utf-8"),
     "/assets/base.css": ("base.css", "text/css; charset=utf-8"),
     "/assets/missions.css": ("missions.css", "text/css; charset=utf-8"),
     "/assets/workstream.css": ("workstream.css", "text/css; charset=utf-8"),
@@ -377,6 +379,24 @@ class Handler(BaseHTTPRequestHandler):
         if not self._host_ok():
             return self._send(403, {"error": "forbidden host"})
         path = self.path.split("?")[0]
+        if path == "/api/onboarding":
+            if self.headers.get("X-AgentHQ") != "1" or self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._send(403, {"error":"Local setup only"})
+            from agenthq import onboarding
+            try:
+                return self._send(200, dict(onboarding.status(), projects=onboarding.projects()))
+            except (OSError, ValueError):
+                return self._send(409, {"error":"Local setup unavailable"})
+        if path in ("/api/limits", "/api/limits/setup"):
+            if self.headers.get("X-AgentHQ") != "1":
+                return self._send(403, {"error":"forbidden"})
+            from agenthq import limits, limit_setup
+            if path == "/api/limits/setup":
+                try:
+                    return self._send(200, limit_setup.status())
+                except (OSError, ValueError):
+                    return self._send(409, {"error":"Cannot read local usage preferences."})
+            return self._send(200, limits.snapshot())
         if path == "/api/health":
             return self._send(200, {"service":"agent-hq", "protocol":1})
         review = re.fullmatch(r"/review/([1-9][0-9]{0,17})(/packet\.json)?", path)
@@ -437,7 +457,7 @@ class Handler(BaseHTTPRequestHandler):
         if ((origin is not None and origin != "http://" + self.headers["Host"])
                 or self.headers.get("Sec-Fetch-Site") == "cross-site"):
             return self._send(403, {"error": "forbidden origin"})
-        if self.path != "/api/action":
+        if self.path not in ("/api/action", "/api/limits/setup", "/api/onboarding"):
             return self._send(404, {"error": "not found"})
         try:
             n = int(self.headers.get("Content-Length") or 0)
@@ -446,6 +466,20 @@ class Handler(BaseHTTPRequestHandler):
             if n > 1_000_000:
                 return self._send(413, {"error": "too large"})
             payload = json.loads(self.rfile.read(n) or b"{}")
+            if self.path == "/api/onboarding":
+                if origin != "http://" + self.headers["Host"] or self.client_address[0] not in ("127.0.0.1", "::1"):
+                    return self._send(403, {"error":"Local setup only"})
+                from agenthq import onboarding
+                try:
+                    return self._send(200, onboarding.action(payload))
+                except (ValueError, OSError):
+                    return self._send(409, {"error":"Setup changed or unavailable. Review again."})
+            if self.path == "/api/limits/setup":
+                from agenthq import limit_setup
+                try:
+                    return self._send(200, limit_setup.configure(payload))
+                except (OSError, ValueError):
+                    return self._send(409, {"error":"Could not update local settings. Check file permissions and Claude status line settings."})
             self._send(200, dict({"ok": True}, **do_action(payload)))
         except workbench.Conflict as e:
             self._send(409, {"error": str(e)})

@@ -1,0 +1,80 @@
+/* True local HTTP + browser + bundled Codex CLI, new HOME; no model call. */
+const {chromium,webkit}=require('playwright'),assert=require('node:assert/strict'),
+  fs=require('fs'),os=require('os'),path=require('path'),cp=require('child_process'),readline=require('readline');
+(async()=>{for(const api of [chromium,webkit]){
+  const root=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'hq-owner-'))),cx=root+'/codex',repo=root+'/repo',db=root+'/workspace.db';
+  const env={PATH:process.env.PATH||'/usr/bin:/bin',HOME:root,CODEX_HOME:cx,CLAUDE_CONFIG_DIR:root+'/claude',
+    AGENTHQ_DB:db,PYTHONDONTWRITEBYTECODE:'1',AGENTHQ_CODEX_LIMITS:'0',AGENTHQ_CLAUDE_LIMITS:'0',GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null'};
+  const py=process.env.PYTHON||'python3';
+  fs.mkdirSync(cx);fs.mkdirSync(repo);
+  const detected=cp.execFileSync(py,['-c','from agenthq import codex_install; print(bool(codex_install.executable()))'],{env,encoding:'utf8'}).trim();
+  if(detected!=='True'){console.log(api.name(),'SKIP: installed Codex CLI unavailable');fs.rmSync(root,{recursive:true,force:true});continue;}
+  const old={'hooks':{'Stop':[]}};
+  fs.writeFileSync(cx+'/hooks.json',JSON.stringify(old));
+  fs.writeFileSync(repo+'/AGENTS.md','# original\n');
+  cp.execFileSync('git',['init','-q',repo],{env});
+  cp.execFileSync(py,['-c','import os; from agenthq import core; c=core.connect(); core.register(c,os.environ["HQ_TEST_REPO"]); c.close()'],{env:{...env,HQ_TEST_REPO:repo}});
+  let b,srv;
+  try{
+    b=await api.launch();
+    srv=cp.spawn(py,['-u','-c','from agenthq import server; s=server.ThreadingHTTPServer(("127.0.0.1",0),server.Handler); print(s.server_port); s.serve_forever()'],{env,stdio:['ignore','pipe','inherit']});
+    const url='http://127.0.0.1:'+(await readline.createInterface({input:srv.stdout})[Symbol.asyncIterator]().next()).value;
+    const page=await b.newPage({viewport:{width:1080,height:790},colorScheme:api===chromium?'dark':'light'});
+    page.setDefaultTimeout(20000);
+    await page.goto(url+'/#overview');
+    const d=page.getByRole('dialog',{name:'Connect your agents'});
+    await d.getByText('CLI detected',{exact:true}).waitFor();
+    assert.equal(fs.existsSync(cx+'/agent-hq-install.json'),false);
+    assert.equal(await d.getByText('Not detected',{exact:true}).count(),1);
+    await d.getByRole('button',{name:'Not now'}).click();
+    assert.equal(fs.existsSync(cx+'/agent-hq-install.json'),false);
+    await page.reload();await page.getByRole('button',{name:'Agent setup'}).click();
+    await d.getByRole('checkbox',{name:'Connect MCP & hooks'}).check();
+    await d.getByRole('checkbox',{name:'Connect usage limits'}).check();
+    await d.getByRole('checkbox',{name:'Update only selected project'}).check();
+    const picker=d.getByLabel('Project',{exact:true});await picker.selectOption({label:'repo'});
+    await d.getByRole('button',{name:'Review'}).click();
+    await d.getByRole('button',{name:'Confirm changes'}).waitFor();
+    assert.equal(fs.existsSync(cx+'/agent-hq-install.json'),false);
+    assert.equal(fs.readFileSync(repo+'/AGENTS.md','utf8'),'# original\n');
+    if(process.env.HQ_SCREEN_DIR) await d.screenshot({path:process.env.HQ_SCREEN_DIR+'/setup-'+api.name()+'.png'});
+    await d.getByRole('button',{name:'Confirm changes'}).click();
+    await d.getByRole('button',{name:'Done'}).waitFor();
+    assert.equal(await d.getByText('Completed',{exact:false}).count(),3);
+    assert.equal(fs.existsSync(cx+'/agent-hq-install.json'),true);
+    assert.match(fs.readFileSync(repo+'/AGENTS.md','utf8'),/agent-hq agent brief/);
+    const prefs=root+'/.agent-hq/limit-connections.json';
+    assert.equal(JSON.parse(fs.readFileSync(prefs)).codex,true);
+    await d.getByRole('button',{name:'Done'}).click();
+    await page.reload(); await page.getByRole('button',{name:'Agent setup'}).click();
+    await d.getByRole('checkbox',{name:'Remove owned MCP & hooks'}).check();
+    await d.getByRole('checkbox',{name:'Disconnect usage limits'}).check();
+    await d.getByRole('checkbox',{name:'Update only selected project'}).check();
+    await d.getByLabel('Project',{exact:true}).selectOption({label:'repo'});
+    await d.getByLabel('Memory action').selectOption({label:'uninstall'});
+    await d.getByRole('button',{name:'Review'}).click();
+    await d.getByRole('button',{name:'Confirm changes'}).click();
+    await d.getByRole('button',{name:'Done'}).waitFor();
+    assert.equal(await d.getByText('Completed',{exact:false}).count(),3);
+    assert.equal(fs.existsSync(cx+'/agent-hq-install.json'),false);
+    assert.deepEqual(JSON.parse(fs.readFileSync(cx+'/hooks.json')),old);
+    assert.equal(fs.readFileSync(repo+'/AGENTS.md','utf8'),'# original\n');
+    assert.equal(JSON.parse(fs.readFileSync(prefs)).codex,false);
+    assert.equal((await page.request.post(url+'/api/onboarding',{headers:{'X-AgentHQ':'1',Origin:'https://example.com'},data:{operation:'preview',selected:{codex:'connect'}}})).status(),403);
+    const manual='[mcp_servers.agent-hq]\ncommand="fixture"\n';
+    fs.writeFileSync(cx+'/config.toml',manual);
+    await page.evaluate(()=>localStorage.removeItem('agent-hq.onboarding.2'));
+    const auto=page.waitForResponse(r=>r.url().endsWith('/api/onboarding'));
+    await page.reload();const state=await(await auto).json();assert.equal(state.autoprompt,false);
+    await d.waitFor({state:'hidden'});
+    await page.getByRole('button',{name:'Agent setup'}).click();
+    await d.getByText('MCP already registered; managed separately.').waitFor();
+    assert.equal(await d.getByRole('checkbox',{name:'Connect MCP & hooks'}).count(),0);
+    assert.equal(await d.getByRole('checkbox',{name:'Remove owned MCP & hooks'}).count(),0);
+    assert.equal(fs.readFileSync(cx+'/config.toml','utf8'),manual);
+    assert.deepEqual(JSON.parse(fs.readFileSync(cx+'/hooks.json')),old);
+    assert.equal(fs.existsSync(cx+'/agent-hq-install.json'),false);
+    await d.getByRole('button',{name:'Not now'}).click();
+    console.log(api.name(),'real CLI + explicit review + limits + project memory + reload + all three undo + existing registration untouched PASS');
+  }finally{srv?.kill();await b?.close();fs.rmSync(root,{recursive:true,force:true});}
+}})().catch(e=>{console.error(e);process.exit(1)});

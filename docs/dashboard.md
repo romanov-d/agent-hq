@@ -16,6 +16,8 @@ AGENTHQ_DB="$DEMO_ROOT/demo.db" bin/agent-hq ui
 
 Visit `http://127.0.0.1:7788`. The browser shows stored data and definitions returned by the local server. Screenshots below are actual captures with fictional workspace data; the separate historical compatibility report is explicitly labeled recorded evidence.
 
+[Current 0.8 preview gallery](development-preview.md) uses fictional workspace and account quota data on the current interface. Historical P2/P3 and v0.6 screenshots are retained below for their specific measured scenarios; those captures are not the current layout.
+
 ## Workspace
 
 | View | Role |
@@ -29,11 +31,11 @@ Visit `http://127.0.0.1:7788`. The browser shows stored data and definitions ret
 | Journal | Recorded results, decisions, blockers and notes with project/kind filtering |
 | Clients | Local deals and recorded payments, grouped by currency rather than adding incompatible currencies |
 
-[Overview](img/dashboard-overview-public-v06.png) · [Missions](img/mission-dark-public-v06.png) · [Projects](img/dashboard-projects-public-v06.png) · [Tasks](img/dashboard-tasks-public-v06.png) · [Agents](img/dashboard-agents-public-v06.png) · [Journal](img/dashboard-journal-public-v06.png) · [Clients](img/dashboard-clients-public-v06.png)
+[Overview](img/overview-dark.png) · [Missions](img/mission-dark-public-v06.png) · [Projects](img/projects-light.png) · [Tasks](img/tasks-light.png) · [Agents](img/agents-light.png) · [Journal](img/journal-light.png) · [Clients](img/dashboard-clients-public-v06.png)
 
-![Overview with project and activity details](img/dashboard-overview-public-v06.png)
+![Overview with project and activity details](img/overview-dark.png)
 
-[Light view](img/dashboard-overview-light-public-v06.png) · [Screenshot provenance](img/screenshots-v06.md)
+[Light view](img/overview-light.png) · [Historical v0.6 screenshot provenance](img/screenshots-v06.md)
 
 ### Mission control
 
@@ -41,17 +43,17 @@ Missions separate a task's status, an individual attempt's checkpoint and the in
 
 ![Mission control with the synthetic recovery example](img/mission-dark-public-v06.png)
 
-The new mission screenshots use disposable fictional queue and lease records and a real toy Git checkpoint. No worker was launched and no passing check is recorded in these captures. Separately, the measured recovery demo has one interrupted attempt, a failed check on the next commit, and verified evidence on the corrected commit. [Light view](img/mission-light-public-v06.png) · [Recovery inspector](img/mission-recovery-public-v06.png) · [Previously recorded worker claims](img/mission-workers-v06.png) · [Mobile view](img/mission-mobile-light-public-v06.png).
+The historical mission screenshots use disposable fictional queue and lease records and a real toy Git checkpoint. No worker was launched and no passing check is recorded in these captures. Separately, the measured recovery demo has one interrupted attempt, a failed check on the next commit, and verified evidence on the corrected commit. [Light view](img/mission-light-public-v06.png) · [Recovery inspector](img/mission-recovery-public-v06.png) · [Previously recorded worker claims](img/mission-workers-v06.png) · [Mobile view](img/mission-mobile-light-public-v06.png).
 
 ### Project scope
 
 Register a project from its Git root with `agent-hq p add .` or use `bin/agent-hq p add /absolute/path/to/project` from an Agent HQ checkout. Projects are identified by their registered path and slug. Opening a project's details shows related work and its task board; the browser is not a picker for browsing arbitrary host folders. In the CLI, use `-p SLUG` to select the intended registered project.
 
-![Projects](img/dashboard-projects-public-v06.png)
+![Projects](img/projects-light.png)
 
-![Task board](img/dashboard-tasks-public-v06.png)
+![Task board](img/tasks-light.png)
 
-[Client pipeline](img/dashboard-clients-public-v06.png) · [Recorded agent sessions](img/dashboard-agents-public-v06.png) · [Journal](img/dashboard-journal-public-v06.png)
+[Client pipeline](img/dashboard-clients-public-v06.png) · [Recorded agent sessions](img/agents-light.png) · [Journal](img/journal-light.png)
 
 ## Tools
 
@@ -64,9 +66,9 @@ Register a project from its Git root with `agent-hq p add .` or use `bin/agent-h
 | Security Gate | Recorded actual scanner observations against synthetic pinned commits, including evidence of findings and incomplete status |
 | Visual Proof | Recorded synthetic Chromium/WebKit before/after browser measurements and pixel comparison evidence |
 
-[Capabilities](img/dashboard-capabilities-public-v06.png) · [Skills](img/dashboard-skills-public-v06.png) · [Access](img/dashboard-access-public-v06.png) · [Crash Lab](img/dashboard-crash-lab-public-v06.png)
+[Capabilities](img/capabilities-light.png) · [Skills](img/dashboard-skills-public-v06.png) · [Access](img/dashboard-access-public-v06.png) · [Crash Lab](img/dashboard-crash-lab-public-v06.png)
 
-![Capabilities map and integration surfaces](img/dashboard-capabilities-public-v06.png)
+![Capabilities map and integration surfaces](img/capabilities-light.png)
 
 ![Bundled skills reader](img/dashboard-skills-public-v06.png)
 

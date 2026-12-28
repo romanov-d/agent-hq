@@ -322,7 +322,7 @@ window.HQPicker = (() => {
       return;
     }
     const rect=a.trigger.getBoundingClientRect(),vw=document.documentElement.clientWidth,vh=window.innerHeight;
-    const w=Math.min(vw-24,Math.max(260,Math.min(390,rect.width)));
+    const w=Math.min(vw-24,Math.max(projectPicker(a.source)?326:260,Math.min(390,rect.width)));
     const left=Math.max(12,Math.min(rect.left,vw-w-12));
     const below=vh-rect.bottom-12,above=rect.top-12;
     const up=below<230&&above>below;
@@ -371,7 +371,11 @@ window.HQPicker = (() => {
       const row=el('div','hq-picker-option');row.id=a.list.id+'-option-'+index;row.dataset.index=String(index);
       row.setAttribute('role','option');row.setAttribute('aria-selected',String(index===a.source.selectedIndex));
       row.setAttribute('aria-disabled',String(!!disabled(o)));
-      if(projectPicker(a.source)&&o.value){const project=projectForOption(a.source,o);row.append(window.HQProjectIdentity?HQProjectIdentity.node(project,17,'hq-picker-glyph'):svg('folder',17))}
+      if(projectPicker(a.source)){
+        const project=projectForOption(a.source,o);
+        if(project)row.insertAdjacentHTML('beforeend',spaceMark(project));
+        else row.append(svg('squares-four',18));
+      }
       const body=el('span','hq-picker-option-copy');body.append(el('span','hq-picker-option-label',caption));
       if(extra)body.append(el('span','hq-picker-option-meta',extra));
       row.append(body);
@@ -415,9 +419,11 @@ window.HQPicker = (() => {
     if(popup)close(false);
     const id='hq-picker-popup-'+(++serial);
     const shade=el('div','hq-picker-shade');shade.setAttribute('aria-hidden','true');
-    const panel=el('section','hq-picker-popup');panel.id=id;panel.setAttribute('role','dialog');
+    const panel=el('section','hq-picker-popup');panel.id=id;
+    if(projectPicker(s))panel.classList.add('project-menu');
+    panel.setAttribute('role','dialog');
     panel.setAttribute('aria-modal','true');panel.setAttribute('aria-labelledby',id+'-title');
-    const header=el('div','hq-picker-head'),title=el('h3','hq-picker-title',nativeLabel(s));title.id=id+'-title';
+    const header=el('div','hq-picker-head'),title=el('h3','hq-picker-title',projectPicker(s)?'Select project':nativeLabel(s));title.id=id+'-title';
     const cancel=el('button','hq-picker-close');cancel.type='button';cancel.setAttribute('aria-label','Close picker');cancel.append(svg('x',17));
     header.append(title,cancel);panel.append(header);
     const needSearch=s.hasAttribute('data-hq-search')||projectPicker(s)||s.options.length>=7;
@@ -425,7 +431,7 @@ window.HQPicker = (() => {
     let search=null;
     if(needSearch){
       const wrap=el('div','hq-picker-search');
-      search=el('input');search.type='search';search.placeholder='Search options…';search.setAttribute('aria-label','Search '+nativeLabel(s).toLowerCase());
+      search=el('input');search.type='search';search.placeholder=projectPicker(s)?'Search projects…':'Search options…';search.setAttribute('aria-label','Search '+nativeLabel(s).toLowerCase());
       search.setAttribute('role','combobox');search.setAttribute('aria-autocomplete','list');search.setAttribute('aria-expanded','true');search.setAttribute('aria-controls',list.id);
       search.autocomplete='off';wrap.append(search);panel.append(wrap);
       search.addEventListener('input',()=>draw(search.value));

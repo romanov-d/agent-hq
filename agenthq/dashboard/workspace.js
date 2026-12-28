@@ -37,11 +37,17 @@ function Projects(){
   if(pref.mode==='recent')visible.sort((a,b)=>pref.recent.indexOf(a.scope_token)-pref.recent.indexOf(b.scope_token));
   const groups=[['active','Active'],['paused','Paused'],['done','Completed'],['archive','Archived']];
   const card=p=>{
-    const op=S.tasks.filter(t=>t.project_id===p.id&&isOpen(t)).length,par=p.parent_id?proj(p.parent_id):null;
+    const tasks=S.tasks.filter(t=>t.project_id===p.id&&isOpen(t));
+    const op=tasks.length,par=p.parent_id?proj(p.parent_id):null;
+    const counts=['todo','doing','review','blocked'].map(state=>tasks.filter(t=>t.status===state).length);
+    const summary=counts.map((n,i)=>n+' '+['to do','in progress','in review','blocked'][i]).join(', ');
     return `<article class="card pc ws-project-row" data-proj="${p.id}" role="button" tabindex="0" aria-label="Open project ${esc(p.name)}">
       <div class="ws-project-heading">${window.HQProjectIdentity?HQProjectIdentity.markup(p,18,'ws-project-symbol',true):'<span class="ws-project-symbol">'+icon('folder',18)+'</span>'}<div class="ws-project-name"><div class="nm">${esc(p.name)}</div><div class="ws-project-sub">${esc(SECT[p.section]||p.section||'Other')}${p.kind==='client'?` · ${esc(p.client||'Client work')}`:' · Own product'}${par?` · Part of ${esc(par.name)}`:''}</div>
       </div></div>
-      <div class="ws-project-progress"><div class="ws-project-work"><span>${op} open ${op===1?'task':'tasks'}</span></div></div>
+      <div class="project-load">
+        <div class="load-track" role="img" aria-label="${summary}" title="${summary}">${counts.map((n,i)=>n?`<i class="load-${i}" style="flex:${n}"></i>`:'').join('')}</div>
+        <div class="load-numbers"><strong>${op} open ${op===1?'task':'tasks'}</strong><span>${counts[3]?counts[3]+' blocked':counts[2]?counts[2]+' in review':counts[1]?counts[1]+' in progress':''}</span></div>
+      </div>
       <div class="ws-project-foot">${wsStatus(p.status,groups.find(g=>g[0]===p.status)?.[1]||p.status)}<span>Updated ${esc(ago(p.updated_at)||'—')}</span></div>
       <span class="ws-project-arrow">${icon('arrow-right',16)}</span></article>`;
   };
@@ -52,16 +58,16 @@ function Projects(){
     ${S.projects.length ? wsMetrics([['Active',active,'','folder'],['Open tasks',openCount,'','list-checks'],['Paused',paused,'','clock'],['Completed',done,'','check']]) : ''}
     <div class="ws-project-controls">${pickerButtons()}
     <div class="ws-project-toolbar"><div class="ws-search"><label class="ws-sr" for="workspace-project-search">Search projects</label><input id="workspace-project-search" type="search" value="${esc(workspaceProjectQuery)}" placeholder="Search projects…" oninput="wsSearch(this.value,this.id,v=>{workspaceProjectQuery=v;pickerSave({query:v})})"></div><div class="ws-result-count">${visible.length} ${visible.length===1?'project':'projects'}</div></div></div>
-    <div class="tabs2 ws-tabs ws-section-tabs" role="group" aria-label="Project sections">${[['all','All projects'],...Object.entries(SECT)].filter(([k])=>k==='all'||count(k)||psec===k).map(([k,n])=>`<button type="button" class="${psec===k?'on':''}" aria-pressed="${psec===k}" onclick="pickerFilter('section','${k}')">${n}<span>${count(k)}</span></button>`).join('')}</div>
-    ${(pref.mode==='recent'?[['recent','Recently opened']]:groups).map(([st,n])=>{const g=st==='recent'?visible:visible.filter(p=>p.status===st);return g.length?`<div class="grp"><h2>${n}</h2><span class="ws-group-count">${g.length}</span></div><div class="grid pgrid">${g.map(card).join('')}</div>`:'';}).join('')}
-    ${visible.length?'':all.length?wsEmpty('No projects match',''):wsEmpty('No projects yet','')}
+    <div class="project-directory"><div class="tabs2 ws-tabs ws-section-tabs" role="group" aria-label="Project sections">${[['all','All projects'],...Object.entries(SECT)].filter(([k])=>k==='all'||count(k)||psec===k).map(([k,n])=>`<button type="button" class="${psec===k?'on':''}" aria-pressed="${psec===k}" onclick="pickerFilter('section','${k}')">${n}<span>${count(k)}</span></button>`).join('')}</div>
+    <div class="project-results">${(pref.mode==='recent'?[['recent','Recently opened']]:groups).map(([st,n])=>{const g=st==='recent'?visible:visible.filter(p=>p.status===st);return g.length?`<div class="grp"><h2>${n}</h2><span class="ws-group-count">${g.length}</span></div><div class="grid pgrid">${g.map(card).join('')}</div>`:'';}).join('')}
+    ${visible.length?'':all.length?wsEmpty('No projects match',''):wsEmpty('No projects yet','')}</div></div>
     </section>`;
 }
 
 /* ---------- tasks ---------- */
-function filtered(){
+function filtered(project=F.project){
   const q=F.q.trim().toLowerCase();
-  return S.tasks.filter(t=>(!F.project||t.project_id===+F.project)&&(!F.assignee||(t.assignee||'none')===F.assignee)
+  return S.tasks.filter(t=>(!project||t.project_id===+project)&&(!F.assignee||(t.assignee||'none')===F.assignee)
     &&(!q||[t.title,t.body,t.tags].some(v=>String(v||'').toLowerCase().includes(q))));
 }
 function toggleCompact(button){
@@ -70,27 +76,35 @@ function toggleCompact(button){
   button.closest('.ws-tasks').classList.toggle('compact',compact);
   localStorage.setItem('agent-hq.compact',String(compact));
 }
-function Tasks(){
+function Tasks(scope=null){
   const compact=localStorage.getItem('agent-hq.compact')==='true';
   pickerPrefs();
-  const people=[...new Set(S.tasks.map(t=>t.assignee).filter(Boolean))].sort();
-  const visible=filtered(),openCount=visible.filter(isOpen).length;
+  const project=scope?String(scope.id):F.project;
+  const people=[...new Set(S.tasks.filter(t=>!scope||t.project_id===scope.id).map(t=>t.assignee).filter(Boolean))].sort();
+  const visible=filtered(project),openCount=visible.filter(isOpen).length;
   const available=S.projects.filter(p=>p.status!=='archive'||p.id===+F.project);
   const bar=`<div class="filters ws-task-filters"><div class="seg" role="group" aria-label="Task view">${['Board','List'].map(m=>`<button type="button" class="${taskMode===m?'on':''}" aria-pressed="${taskMode===m}" onclick="taskMode='${m}';localStorage.setItem('agent-hq.taskMode',taskMode);render()">${icon(m==='Board'?'squares-four':'list',17)} ${m}</button>`).join('')}</div>
-    <div class="ws-filter"><label for="workspace-task-project">Project</label><select id="workspace-task-project" data-hq-picker data-hq-projects onchange="pickerSelectBoard(this.value,false)">${wsOption('','All projects',F.project)}${available.map(p=>wsOption(p.id,p.name,F.project)).join('')}</select></div>
+    ${scope?'':`<div class="ws-filter"><label for="workspace-task-project">Project</label><select id="workspace-task-project" data-hq-picker data-hq-projects onchange="pickerSelectBoard(this.value,false)">${wsOption('','All projects',F.project)}${available.map(p=>wsOption(p.id,p.name,F.project)).join('')}</select></div>`}
     <div class="ws-filter"><label for="workspace-task-assignee">Assignee</label><select id="workspace-task-assignee" data-hq-picker data-hq-search onchange="F.assignee=this.value;render()">${wsOption('','Anyone',F.assignee)}${wsOption('none','Unassigned',F.assignee)}${people.map(a=>wsOption(a,a,F.assignee)).join('')}</select></div>
     <div class="ws-search"><label class="ws-sr" for="workspace-task-search">Search tasks</label><input id="workspace-task-search" type="search" placeholder="Search tasks…" value="${esc(F.q)}" oninput="wsSearch(this.value,this.id,v=>F.q=v)"></div>
-    ${(F.project||F.assignee||F.q)?'<button type="button" class="btn ws-clear" onclick="F.assignee=\'\';F.q=\'\';pickerSelectBoard(\'\',false)">Clear filters</button>':''}</div>`;
+    ${scope?(F.assignee||F.q?`<button type="button" class="btn ws-clear" onclick="F.assignee='';F.q='';render()">Clear filters</button>`:''):(F.project||F.assignee||F.q)?'<button type="button" class="btn ws-clear" onclick="F.assignee=\'\';F.q=\'\';pickerSelectBoard(\'\',false)">Clear filters</button>':''}</div>`;
   const quick=`<form class="quick ws-quick-task" onsubmit="event.preventDefault();quickAdd(this)"><label class="ws-sr" for="qa">Task title</label><div class="ws-quick-input">${icon('plus',19)}<input id="qa" name="t" placeholder="Add a task…" autocomplete="off" required></div><button class="btn primary" type="submit">${icon('plus',17)}<span>Add task</span></button></form>`;
   const done=visible.filter(t=>t.status==='done').length,total=done+openCount;
   const completion=total?Math.round(done/total*100):0;
   const progress=total?`<div class="ws-completion"><span><strong>${done} of ${total} done</strong> · ${openCount} open</span>
     <progress aria-label="Task completion including subtasks" value="${done}" max="${total}"></progress><b>${completion}%</b></div>`:'';
-  return `<section class="workspace ws-tasks ${compact?'compact':''}"><div class="top"><div><h1>Tasks</h1></div>${progress}</div>
-    ${pickerContext()}${bar}${quick}<div class="ws-board-heading"><h2>${taskMode==='Board'?'Task board':'Task list'}</h2><button type="button" class="density" aria-pressed="${compact}" onclick="toggleCompact(this)">Compact</button><span>${taskMode==='Board'?'Parent tasks group matching subtasks · drag or edit status':'Edit status directly or open a task'}</span></div>${taskMode==='Board'?board():listView()}
+  const density=`<button type="button" class="density" aria-pressed="${compact}" onclick="toggleCompact(this)" title="Change row and card spacing">Compact</button>`;
+  return `<section class="workspace ws-tasks ${compact?'compact':''}">
+    <div class="top">${scope?'':'<h1>Tasks</h1>'}${progress}${quick}</div>
+    ${scope?'':pickerContext()}<div class="task-toolbar">${bar}${density}</div>
+    ${taskMode==='Board'?board(visible):listView(visible)}
     <div class="ws-shortcuts">Keyboard: <kbd>n</kbd> add task <span>·</span> <kbd>Esc</kbd> close details</div></section>`;
 }
-function quickAdd(f){const v=f.t.value.trim(), pref=pickerPrefs();if(!v)return;if(pref.lost){toast('Choose a project or Inbox first.');return}const p=proj(+F.project);act({action:'task_add',title:v,project_id:p?p.id:null,project_token:p?p.scope_token:null,assignee:F.assignee&&F.assignee!=='none'?F.assignee:''},'Task added');}
+function quickAdd(f){const v=f.t.value.trim(), pref=pickerPrefs();if(!v)return;const page=f.closest('hq-project-workspace'),route=page?.route;
+  const p=proj(route?route.id:+F.project);
+  if(route&&(!route.valid||p?.scope_token!==route.token)){toast('Project selection expired');return}
+  if(!route&&pref.lost){toast('Choose a project or Inbox first.');return}
+  act({action:'task_add',title:v,project_id:p?p.id:null,project_token:p?p.scope_token:null,assignee:F.assignee&&F.assignee!=='none'?F.assignee:''},'Task added');}
 function taskMoveAttributes(t){
   const scope=t.project_id==null?'':proj(t.project_id)?.scope_token||'';
   return `data-move-id="${t.id}" data-move-revision="${t.revision}" data-move-project="${t.project_id??''}" data-move-token="${esc(scope)}" data-move-status="${esc(t.status)}"`;
@@ -146,34 +160,49 @@ function wireTaskBoard(){
 function card(t){
   const p=proj(t.project_id),k=kids(t),kd=k.filter(x=>x.status==='done').length;
   return `<article class="tc" draggable="true" ${taskMoveAttributes(t)} data-id="${t.id}" data-task="${t.id}" role="button" tabindex="0" aria-label="Open task ${esc(t.title)}">
-    <div class="ws-task-card-top"><span class="ws-task-id">#${t.id}</span><span class="prio p${t.priority}">P${t.priority}</span></div><div class="tt">${esc(t.title)}</div>
+    ${knownParent(t)?`<div class="ws-task-project">Parent #${Number(t.parent_id)}</div>`:''}
+    <div class="task-heading"><div class="tt">${esc(t.title)}</div><span class="prio p${t.priority}">P${t.priority}</span></div>
     ${t.tags?`<div class="ws-task-project">${esc(t.tags)}</div>`: ''}
     ${p?`<div class="ws-task-project">${icon('folder',14)}<span>${esc(p.name)}</span></div>`:''}
     ${t.status==='blocked'&&t.blocked_by?`<div class="ws-blocker">${icon('warning',15)}<span>${esc(t.blocked_by)}</span></div>`:''}
-    <div class="meta ws-task-meta">${k.length?`<span class="ws-inline-icon">${icon('list-checks',14)}${kd}/${k.length}</span>`:''}${t.due&&isOpen(t)?`<span class="ws-inline-icon">${icon('clock',14)}${dueTag(t)}</span>`:''}<span class="ws-assignee">${av(t.assignee)}${t.assignee?`<span>${esc(t.assignee)}</span>`:'Unassigned'}</span></div></article>`;
+    <div class="meta ws-task-meta"><span class="ws-task-id">#${t.id}</span>${k.length?`<span class="ws-inline-icon">${icon('list-checks',14)}${kd}/${k.length}</span>`:''}${t.due&&isOpen(t)?`<span class="ws-inline-icon">${icon('clock',14)}${dueTag(t)}</span>`:''}<span class="ws-assignee">${av(t.assignee)}${t.assignee?`<span>${esc(t.assignee)}</span>`:'Unassigned'}</span></div></article>`;
 }
-function board(){
-  const matching=filtered();
-  const l=matching.filter(t=>!t.parent_id||!matching.some(x=>sameParent(t,x)));
+function board(matching=filtered()){
+  // The summary counts each subtask in its own status, regardless of its parent.
+  const l=matching;
   return `<div class="board ws-board" role="region" aria-label="Task board; grouped by status" tabindex="0">${BOARD.map(st=>{let g=l.filter(t=>t.status===st);
-    if(st==='done')g=g.filter(t=>day(t.done_at)>=shift(-14)).sort((a,b)=>(b.done_at||'').localeCompare(a.done_at||''));
+    if(st==='done')g=g.sort((a,b)=>(b.done_at||'').localeCompare(a.done_at||''));
     else g.sort((a,b)=>a.priority-b.priority||(a.due||'9').localeCompare(b.due||'9'));
-    return `<section class="col ws-col" data-filled="${g.length>0}" data-key="${st}"><h3>${wsStatus(st,TST[st])}<span class="ws-col-count">${g.length}</span></h3>${st==='done'?'<div class="ws-col-sub">Last 14 days</div>':''}
-      <div class="ws-col-items">${g.slice(0,80).map(card).join('')}${g.length>80?`<div class="ws-col-empty">+${g.length-80} more, use List</div>`:''}${g.length?'':'<div class="ws-col-empty">No tasks here</div>'}</div></section>`;
+    return `<section class="col ws-col" data-filled="${g.length>0}" data-key="${st}"><h3>${wsStatus(st,TST[st])}<span class="ws-col-count">${g.length}</span>${st==='done'?'<small>Last 60 days</small>':''}</h3>
+      <div class="ws-col-items">${g.map(card).join('')}${g.length?'':'<div class="ws-col-empty">No tasks here</div>'}</div></section>`;
   }).join('')}</div>`;
 }
-function listView(){
-  const l=filtered();
+function listView(l=filtered()){
   const sel=t=>`<select data-hq-picker ${taskMoveAttributes(t)} aria-label="Status for ${esc(t.title)}" onchange="moveStatusFromControl(this)">${Object.entries(TST).map(([k,n])=>wsOption(k,n,t.status)).join('')}</select>`;
-  const line=(t,sub)=>{const p=proj(t.project_id),k=kids(t);return `<tr class="tr" data-task="${t.id}"><td class="${sub?'sub':''}"><a class="ws-task-link" href="#" onclick="openTask(${t.id});event.preventDefault();event.stopPropagation()">${esc(t.title)}</a>${k.length?` <span class="small faint num">${k.filter(x=>x.status==='done').length}/${k.length}</span>`:''}</td><td>${sel(t)}</td>
+  const line=(t,sub)=>{const p=proj(t.project_id),k=kids(t);return `<tr class="tr" data-status="${esc(t.status)}" data-task="${t.id}"><td class="${sub?'sub':''}"><a class="ws-task-link" href="#" onclick="openTask(${t.id});event.preventDefault();event.stopPropagation()">${esc(t.title)}</a>${sub?` <span class="ws-parent-ref small faint" aria-label="Subtask of #${Number(t.parent_id)}">Parent #${Number(t.parent_id)}</span>`:''}${k.length?` <span class="small faint num">${k.filter(x=>x.status==='done').length}/${k.length}</span>`:''}</td><td>${sel(t)}</td>
     <td class="hm"><span class="prio p${t.priority}">P${t.priority}</span></td><td class="hm">${p?esc(p.name):'<span class="faint">Inbox</span>'}</td>
     <td class="hm"><span class="ws-list-assignee">${t.assignee?av(t.assignee)+' '+esc(t.assignee):'Unassigned'}</span></td><td class="num">${t.due?dueTag(t)||esc(t.due):'—'}</td></tr>`;};
   const out=[];
   ['doing','review','blocked','todo','done'].forEach(st=>{
-    const g=l.filter(t=>t.status===st&&(!t.parent_id||!l.some(x=>sameParent(t,x)&&x.status===st)));if(!g.length)return;
+    const g=l.filter(t=>t.status===st);if(!g.length)return;
     out.push(`<tr class="ws-table-group"><td colspan="6">${wsStatus(st,TST[st])} <span class="ws-group-count">${g.length}</span></td></tr>`);
-    g.slice(0,150).forEach(t=>{out.push(line(t,Boolean(knownParent(t))));l.filter(x=>sameParent(x,t)&&x.status===st).forEach(x=>out.push(line(x,true)));});
-    if(g.length>150)out.push(`<tr><td colspan="6" class="empty">${g.length-150} more tasks; refine filters to view.</td></tr>`);
+    const byId=new Map(g.map(t=>[t.id,t])),children=new Map(),shown=new Set();
+    for(const t of g){
+      if(!sameParent(t,byId.get(t.parent_id)||{}))continue;
+      if(!children.has(t.parent_id))children.set(t.parent_id,[]);
+      children.get(t.parent_id).push(t);
+    }
+    function append(first){
+      const stack=[first];
+      while(stack.length){
+        const t=stack.pop();if(shown.has(t.id))continue;
+        shown.add(t.id);out.push(line(t,Boolean(knownParent(t))));
+        const descendants=children.get(t.id)||[];
+        for(let i=descendants.length-1;i>=0;i--)stack.push(descendants[i]);
+      }
+    }
+    g.filter(t=>!byId.has(t.parent_id)).forEach(append);
+    g.forEach(append);
   });
   return `<div class="card ws-table-wrap" role="region" aria-label="Task list" tabindex="0"><table><thead><tr><th scope="col">Task</th><th scope="col">Status</th><th scope="col" class="hm">Priority</th><th scope="col" class="hm">Project</th><th scope="col" class="hm">Assignee</th><th scope="col">Due</th></tr></thead><tbody>${out.join('')||'<tr><td colspan="6" class="empty">No tasks match.</td></tr>'}</tbody></table></div>`;
 }
@@ -254,7 +283,7 @@ function taskDrawer(){
   const k=kids(t),par=knownParent(t),log=S.entries.filter(e=>e.task_id===t.id&&e.project_id===t.project_id);
   return wsDrawerHeading('Task',`#${t.id}${par?` · subtask of <a href="#" onclick="openTask(${par.id});return false">#${par.id}</a>`:''}`)+
     `<label class="ws-sr" for="ws-field-title">Task title</label><input id="ws-field-title" class="dt" value="${esc(t.title)}" onchange="${set('title')}">
-    <div class="fields ws-drawer-fields">${wsField('status','Status',fieldSel('status',Object.entries(TST),t.status,'moveStatusFromControl(this)').replace('<select ','<select '+taskMoveAttributes(t)+' '))}${wsField('priority','Priority',fieldSel('priority',[[0,'P0 urgent'],[1,'P1 this week'],[2,'P2 normal'],[3,'P3 someday']],t.priority,set('priority')))}
+    <div class="fields ws-drawer-fields task-properties">${wsField('status','Status',fieldSel('status',Object.entries(TST),t.status,'moveStatusFromControl(this)').replace('<select ','<select '+taskMoveAttributes(t)+' '))}${wsField('priority','Priority',fieldSel('priority',[[0,'P0 urgent'],[1,'P1 this week'],[2,'P2 normal'],[3,'P3 someday']],t.priority,set('priority')))}
     ${wsField('assignee','Assignee',`<input id="ws-field-assignee" value="${esc(t.assignee)}" placeholder="Unassigned" onchange="${set('assignee')}">`)}
     ${wsField('due','Due date',`<input id="ws-field-due" type="date" value="${esc(t.due||'')}" onchange="${set('due')}">`)}
     ${wsField('project_id','Project',taskProjectField(t))}
