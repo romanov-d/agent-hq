@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0 — 2026-12-28
+
+- Install on macOS or Linux with one command. Repeated installs preserve the workspace.
+- Launch the local browser workspace from a Mac disk image or Windows x64 installer with bundled Python. Git is separate. Desktop distributions are not vendor-signed or notarized.
+- Search pages, projects and tasks with Cmd/Ctrl+K. Switch board and list density, scan color-coded statuses and review grouped overview metrics.
+
 ## 0.7.1 — 2026-12-28
 
 - Verify macOS process group membership before reaping an exiting proof worker. Preserve deadline errors when cleanup is uncertain.

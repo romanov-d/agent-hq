@@ -263,3 +263,87 @@ document.addEventListener('keydown',e=>{
   if(k){navigate(k,{focus:true});return}
   if(e.key==='n'&&view==='Tasks'){e.preventDefault();const i=$('#qa');if(i)i.focus()}
 });
+
+/* Workspace search uses the current dashboard snapshot, never a remote index. */
+function installWorkspaceSearch(){
+  const trigger=document.createElement('button');
+  trigger.type='button';
+  trigger.className='jump-trigger';
+  trigger.innerHTML='<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M13 13l5 5"/></svg>Search<kbd></kbd>';
+  trigger.querySelector('kbd').textContent=/Mac/.test(navigator.platform)?'⌘ K':'Ctrl K';
+  trigger.setAttribute('aria-keyshortcuts','Control+k Meta+k');
+  $('#nav').before(trigger);
+  const box=document.createElement('dialog');
+  box.className='jump';
+  box.setAttribute('aria-label','Search workspace');
+  box.innerHTML='<div class="jump-head"><input aria-label="Search workspace" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="jump-list" placeholder="Find a page, project or task…" autocomplete="off"><button type="button" aria-label="Close search">Esc</button></div><div id="jump-list" role="listbox" aria-label="Results"></div><div class="jump-help">↑ ↓ Navigate　 ↵ Open　 ·　 Local workspace</div>';
+  document.body.append(box);
+  const input=box.querySelector('input'),list=box.querySelector('#jump-list');
+  let index=0,items=[];
+  function select(i){
+    if(!items.length)return;
+    list.children[index]?.setAttribute('aria-selected','false');
+    index=(i+items.length)%items.length;
+    const row=list.children[index];
+    row.setAttribute('aria-selected','true');
+    input.setAttribute('aria-activedescendant',row.id);
+    row.scrollIntoView({block:'nearest'});
+  }
+  function choose(i){
+    const entry=items[i];
+    if(!entry)return;
+    box.close();
+    entry.run();
+  }
+  function search(){
+    const q=input.value.trim().toLowerCase();
+    const favorites=pickerPrefs().favorites;
+    const projects=S.projects.filter(p=>p.status!=='archive').map(p=>({
+      title:p.name,kind:favorites.includes(p.scope_token)?'★ Project':'Project',
+      run:()=>openProjectQuickDetails(p.id,p.scope_token)
+    }));
+    const pages=VIEWS.map(name=>({title:name,kind:groupForView(name)||'Page',run:()=>navigate(name,{focus:true})}));
+    const tasks=S.tasks.map(t=>({title:t.title,kind:'Task #'+t.id,run:()=>openTask(t.id)}));
+    const all=[...projects.filter(p=>p.kind.startsWith('★')),...pages,...projects.filter(p=>p.kind==='Project'),...tasks];
+    items=all.filter(x=>(x.title+' '+x.kind).toLowerCase().includes(q))
+      .sort((a,b)=>Number(b.title.toLowerCase().startsWith(q))-Number(a.title.toLowerCase().startsWith(q))).slice(0,60);
+    list.replaceChildren();
+    input.removeAttribute('aria-activedescendant');
+    items.forEach(({title,kind},i)=>{
+      const row=document.createElement('div'),label=document.createElement('span'),meta=document.createElement('small');
+      row.id='jump-option-'+i;
+      row.setAttribute('role','option');
+      label.textContent=title;
+      meta.textContent=kind;
+      row.append(label,meta);
+      row.onclick=()=>choose(i);
+      list.append(row);
+    });
+    if(!items.length)list.textContent='No matches. Try a task number or another name.';
+    select(0);
+  }
+  function show(){
+    if(!S||open||document.querySelector('dialog[open],[role="dialog"]:not(#sidebar):not([hidden]):not([aria-hidden="true"])'))return;
+    if(mobileMenuOpen)closeMenu();
+    input.value='';
+    box.showModal();
+    search();
+    input.focus();
+  }
+  input.oninput=search;
+  input.onkeydown=e=>{
+    if(e.isComposing)return;
+    if(e.key==='Enter'){e.preventDefault();choose(index)}
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();select(index+(e.key==='ArrowDown'?1:-1))}
+  };
+  box.querySelector('button').onclick=()=>box.close();
+  box.onclick=e=>{if(e.target===box)box.close()};
+  trigger.onclick=show;
+  document.addEventListener('keydown',e=>{
+    if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!e.altKey&&!e.shiftKey&&!open){
+      e.preventDefault();
+      if(box.open)box.close();else show();
+    }
+  });
+}
+installWorkspaceSearch();

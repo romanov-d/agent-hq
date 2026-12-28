@@ -592,3 +592,40 @@
  .ws-board .ws-col[data-filled=true][data-key=blocked]{order:-2}
  .ws-board .ws-col[data-filled=true][data-key=review]{order:-1}
 }
+
+/* Keep color on decisions and status, with quieter surfaces for records. */
+.overview .ov-now-item.decision{background:color-mix(in srgb,var(--amber-soft) 44%,var(--panel));border-color:color-mix(in srgb,var(--amber) 24%,var(--line))}
+.overview .ov-now-item.active{background:color-mix(in srgb,var(--accent-soft) 50%,var(--panel));border-color:color-mix(in srgb,var(--accent) 18%,var(--line))}
+.overview .ov-now-item:hover{border-color:var(--accent)}
+.overview .ov-kpis{background:var(--line);border:1px solid var(--line);border-radius:10px;gap:1px;overflow:hidden}
+.overview .ov-kpi{border-radius:0}
+.overview .card,.workspace .ws-table-wrap,.workspace .ws-metrics,.workspace .pgrid{box-shadow:0 0 0 1px var(--line)}
+.ws-board-heading{justify-content:flex-start}
+.ws-board-heading>span{margin-left:auto}
+.ws-board-heading .density{border:1px solid var(--line);padding:5px 10px;border-radius:6px;color:var(--ink-2);font-size:12px}
+.ws-board-heading .density:hover{background:var(--hover)}
+.ws-board-heading .density[aria-pressed=true]{color:var(--accent);background:var(--accent-soft);border-color:var(--accent)}
+.ws-tasks .ws-col:not(.drop){background:color-mix(in srgb,var(--panel-2) 64%,var(--bg))}
+.ws-tasks .ws-col h3 .ws-state{border-radius:5px;padding:4px 7px;background:var(--hover)}
+.ws-tasks .ws-col h3 .ws-state-doing{background:var(--accent-soft);color:var(--accent)}
+.ws-tasks .ws-col h3 .ws-state-review{background:var(--violet-soft);color:var(--violet)}
+.ws-tasks .ws-col h3 .ws-state-blocked{background:var(--red-soft);color:var(--red)}
+.ws-tasks .ws-col h3 .ws-state-done{background:var(--green-soft);color:var(--green)}
+.ws-tasks .ws-board .tc{border-color:var(--line);box-shadow:0 1px 3px #10182809;border-radius:8px}
+.ws-tasks .ws-board .tc:hover{border-color:var(--accent)}
+.ws-tasks .ws-table-wrap{padding:0}
+.ws-tasks .ws-table-wrap th{background:var(--sidebar);font-weight:500}
+.ws-tasks .ws-table-wrap :is(th,td)+:is(th,td){border-left:1px solid var(--line)}
+.ws-tasks .ws-table-wrap tr:is(:hover,:focus-within){background:var(--panel-2)}
+.ws-tasks.compact .ws-board .tc{padding:8px;min-height:0}
+.ws-tasks.compact .ws-col-items{gap:6px}
+.ws-tasks.compact .ws-task-card-top{float:right;margin:0 0 3px 6px;gap:4px}
+.ws-tasks.compact .tc .tt{margin:0;font-size:13px;line-height:1.35}
+.ws-tasks.compact .tc .ws-task-project,.ws-tasks.compact .tc .ws-task-meta{clear:both;margin-top:5px}
+@media(min-width:801px){
+  .ws-tasks .ws-table-wrap td{padding:6px 10px}
+  .ws-tasks.compact .ws-table-wrap td{padding:2px 8px}
+  .ws-tasks .ws-board .ws-col{padding:8px}
+  .ws-projects .pc.ws-project-row{padding-block:9px;min-height:52px}
+}
+@media(max-width:800px){.ws-board-heading .density{min-height:44px}}

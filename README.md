@@ -3,16 +3,32 @@
 <p align="center"><strong>Keep the work. Prove what ships.</strong></p>
 <p align="center">Free, open-source workspace for coding agents. Recover interrupted work and verify the exact commit before shipping.</p>
 <p align="center">
-  <a href="https://agent.atoms.solutions/#start"><img src="docs/brand/cta-install.png" alt="Install on Mac from source" width="204"></a>
+  <a href="https://agent.atoms.solutions/#start"><img src="docs/brand/cta-install.png" alt="Install Agent HQ" width="204"></a>
   <a href="https://agent.atoms.solutions/"><img src="docs/brand/cta-website.png" alt="Visit the Agent HQ website" width="204"></a>
   <a href="https://github.com/romanov-d/agent-hq/releases"><img src="docs/brand/cta-releases.png" alt="View GitHub releases" width="204"></a>
 </p>
-<p align="center"><a href="https://agent.atoms.solutions/#start"><strong>Install from source</strong></a> · <a href="https://agent.atoms.solutions/">Website</a> · <a href="https://github.com/romanov-d/agent-hq/releases">Releases</a> · <a href="#open-your-dashboard">Quickstart</a> · <a href="#verification-modules">Modules</a> · <a href="LICENSE">MIT</a></p>
+<p align="center"><a href="https://agent.atoms.solutions/#start"><strong>Install Agent HQ</strong></a> · <a href="https://agent.atoms.solutions/">Website</a> · <a href="https://github.com/romanov-d/agent-hq/releases">Releases</a> · <a href="#open-your-dashboard">Quickstart</a> · <a href="#verification-modules">Modules</a> · <a href="LICENSE">MIT</a></p>
 <p align="center"><img src="docs/brand/agent-hq-ascii-cover.png" alt="Agent HQ — Keep the work. Prove what ships." width="530"></p>
 
 Agent HQ coordinates your coding work in a local workspace. Run tasks in isolated Git worktrees, recover from saved checkpoints, and keep independent verification evidence. Bring your own agent; the released native worker integration supports Codex CLI. No hosted account or provider key is required for the offline demos.
 
-**[v0.7.1](https://github.com/romanov-d/agent-hq/releases/tag/v0.7.1)** · [Open the dashboard](#open-your-dashboard) · [Explore six modules](#verification-modules) · [Try a demo](#try-it-without-an-account)
+**[v0.8.0](https://github.com/romanov-d/agent-hq/releases/tag/v0.8.0)** · [Open the dashboard](#open-your-dashboard) · [Explore six modules](#verification-modules) · [Try a demo](#try-it-without-an-account)
+
+## Install
+
+**[Download for macOS or Windows](https://github.com/romanov-d/agent-hq/releases/tag/v0.8.0)**. The desktop app includes Python, runs a local server and opens your default browser. Install Git separately for repository import. Use **Search** or **⌘ K / Ctrl K** to find pages, projects and tasks. Choose **Compact** on the task board or list to fit more work on screen.
+
+- **Mac** — choose arm64 for Apple silicon or x86_64 for Intel. Open the disk image, copy Agent HQ to Applications, then launch it. The app has a local ad-hoc signature without Apple notarization.
+- **Windows x64** — run the per-user installer, then open Agent HQ from Start. The installer is unsigned.
+- Compare your download with SHA256SUMS on the release. If the OS blocks the download, keep its security settings. The source workflow below supports macOS and Linux, including the CLI. Stop the desktop server from its controller before switching versions.
+
+**macOS and Linux with Python 3.8+ and Git** — review [the installer](install.sh) before running it.
+
+```sh
+curl -fsSL https://agent.atoms.solutions/install.sh | sh
+```
+
+No sudo or account required. Reopen with `python3 -I "$HOME/.local/share/agent-hq/current/bin/agent-hq" ui`. Each revision lives in its own directory under `~/.local/share/agent-hq/releases`. Set `AGENTHQ_INSTALL_ONLY=1` on the shell to skip launching. The desktop builds cover the browser workspace. Use the macOS/Linux source CLI for worker execution, MCP registration, isolated verification and demos that start Python subprocesses.
 
 ## Verification modules
 

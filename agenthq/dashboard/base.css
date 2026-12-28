@@ -187,3 +187,30 @@ td.sub{padding-left:34px}
   .sidebar-foot .server-state{padding:3px 9px}
   .sidebar-foot .shell-brand-attribution{padding:0 8px}
 }
+
+/* Workspace frame and keyboard navigation */
+@media(prefers-color-scheme:light){
+  :root:not([data-theme="dark"]){--bg:#fff;--sidebar:#f7f8fa;--panel-2:#f5f6f8;--hover:#ebedf1;--line:#e4e6eb;--ink:#22252c;--ink-2:#474d58;--ink-3:#646a76;--accent-soft:#e9eeff}
+}
+:root[data-theme="light"]{--bg:#fff;--sidebar:#f7f8fa;--panel-2:#f5f6f8;--hover:#ebedf1;--line:#e4e6eb;--ink:#22252c;--ink-2:#474d58;--ink-3:#646a76;--accent-soft:#e9eeff}
+.sidebar{border-right:1px solid var(--line)}
+#nav .nav-row[aria-current=page]{color:var(--accent);background:var(--accent-soft);font-weight:620}
+.nav-pinned{border-bottom:1px solid var(--line);padding-bottom:9px}
+.nav-toggle{font-weight:500}
+.jump-trigger{display:flex;gap:9px;align-items:center;flex:none;color:var(--ink-2);font-size:13px;padding:7px 12px;min-height:34px;border-radius:7px;margin-bottom:6px}
+.jump-trigger kbd{margin-left:auto;border:1px solid var(--line);border-radius:5px;background:var(--panel);font:11px var(--sans);padding:1px 5px;color:var(--ink-3)}
+.jump-trigger:hover,.jump-head button:hover{background:var(--hover)}
+.jump{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:0;width:min(570px,94vw);margin:12dvh auto auto;box-shadow:0 18px 74px #12172933}
+.jump::backdrop{background:rgba(19,26,40,.28)}
+.jump-head,.jump [role=option]{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.jump-head{padding:12px 16px;border-bottom:1px solid var(--line)}
+.jump-head input{background:transparent;border:0;font-size:16px;padding:0;outline:none;min-width:0;width:100%;box-shadow:none}
+.jump-head button{border:1px solid var(--line);border-radius:6px;color:var(--ink-3);padding:5px 9px}
+#jump-list{padding:7px;max-height:48dvh;overflow:auto;overscroll-behavior:contain}
+.jump [role=option]{padding:10px 12px;cursor:pointer;border-radius:7px}
+.jump [role=option] span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.jump [role=option] small{color:var(--ink-3);white-space:nowrap}
+.jump [role=option]:hover{background:var(--hover)}
+.jump [role=option][aria-selected=true]{background:var(--accent-soft);color:var(--accent)}
+.jump-help{border-top:1px solid var(--line);padding:10px 18px;font-size:12px;color:var(--ink-3)}
+@media(max-width:800px){.jump-trigger,.jump [role=option],.jump-head button{min-height:44px}.jump-trigger kbd,.jump-help{display:none}.jump{margin-top:5dvh}}

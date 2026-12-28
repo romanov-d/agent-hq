@@ -56,6 +56,10 @@ def read_packaged(parts, limit):
     if not parts or any(not part or part in (".", "..") or "/" in part
                         or "\\" in part or "\x00" in part for part in parts):
         return None
+    if getattr(sys, "frozen", False):
+        from hq_embedded import ASSETS
+        data = ASSETS.get(tuple(parts))
+        return data if data is not None and len(data) <= limit else None
     try:
         # The supported CLI systems are macOS/Linux. Fail closed if safe
         # directory-relative opens are not available.

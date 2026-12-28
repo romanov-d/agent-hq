@@ -64,7 +64,14 @@ function filtered(){
   return S.tasks.filter(t=>(!F.project||t.project_id===+F.project)&&(!F.assignee||(t.assignee||'none')===F.assignee)
     &&(!q||[t.title,t.body,t.tags].some(v=>String(v||'').toLowerCase().includes(q))));
 }
+function toggleCompact(button){
+  const compact=button.getAttribute('aria-pressed')!=='true';
+  button.setAttribute('aria-pressed',String(compact));
+  button.closest('.ws-tasks').classList.toggle('compact',compact);
+  localStorage.setItem('agent-hq.compact',String(compact));
+}
 function Tasks(){
+  const compact=localStorage.getItem('agent-hq.compact')==='true';
   pickerPrefs();
   const people=[...new Set(S.tasks.map(t=>t.assignee).filter(Boolean))].sort();
   const visible=filtered(),openCount=visible.filter(isOpen).length;
@@ -79,8 +86,8 @@ function Tasks(){
   const completion=total?Math.round(done/total*100):0;
   const progress=total?`<div class="ws-completion"><span><strong>${done} of ${total} done</strong> · ${openCount} open</span>
     <progress aria-label="Task completion including subtasks" value="${done}" max="${total}"></progress><b>${completion}%</b></div>`:'';
-  return `<section class="workspace ws-tasks"><div class="top"><div><h1>Tasks</h1></div>${progress}</div>
-    ${pickerContext()}${bar}${quick}<div class="ws-board-heading"><h2>${taskMode==='Board'?'Task board':'Task list'}</h2><span>${taskMode==='Board'?'Parent tasks group matching subtasks · drag or edit status':'Edit status directly or open a task'}</span></div>${taskMode==='Board'?board():listView()}
+  return `<section class="workspace ws-tasks ${compact?'compact':''}"><div class="top"><div><h1>Tasks</h1></div>${progress}</div>
+    ${pickerContext()}${bar}${quick}<div class="ws-board-heading"><h2>${taskMode==='Board'?'Task board':'Task list'}</h2><button type="button" class="density" aria-pressed="${compact}" onclick="toggleCompact(this)">Compact</button><span>${taskMode==='Board'?'Parent tasks group matching subtasks · drag or edit status':'Edit status directly or open a task'}</span></div>${taskMode==='Board'?board():listView()}
     <div class="ws-shortcuts">Keyboard: <kbd>n</kbd> add task <span>·</span> <kbd>Esc</kbd> close details</div></section>`;
 }
 function quickAdd(f){const v=f.t.value.trim(), pref=pickerPrefs();if(!v)return;if(pref.lost){toast('Choose a project or Inbox first.');return}const p=proj(+F.project);act({action:'task_add',title:v,project_id:p?p.id:null,project_token:p?p.scope_token:null,assignee:F.assignee&&F.assignee!=='none'?F.assignee:''},'Task added');}
