@@ -252,6 +252,7 @@ function render(){
         if(name===view)tab.setAttribute('aria-current','page');
         tabs.append(tab);
       }
+      tabs.append(document.getElementById('settings-actions').content.cloneNode(true));
       $('#app').prepend(tabs);
     }
     if(view==='Tasks'&&taskMode==='Board')wireTaskBoard();

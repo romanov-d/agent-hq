@@ -28,7 +28,9 @@ const {chromium,webkit}=require('playwright'),assert=require('node:assert/strict
     assert.equal(await d.getByText('Not detected',{exact:true}).count(),1);
     await d.getByRole('button',{name:'Not now'}).click();
     assert.equal(fs.existsSync(cx+'/agent-hq-install.json'),false);
-    await page.reload();await page.getByRole('button',{name:'Agent setup'}).click();
+    await page.reload();await page.getByRole('button',{name:'Settings',exact:true}).click();
+    assert.equal(await page.locator('#sidebar #agent-setup').count(),0);
+    await page.getByRole('navigation',{name:'Settings',exact:true}).getByRole('button',{name:'Agent setup'}).click();
     await d.getByRole('checkbox',{name:'Connect MCP & hooks'}).check();
     await d.getByRole('checkbox',{name:'Connect usage limits'}).check();
     await d.getByRole('checkbox',{name:'Update only selected project'}).check();
@@ -46,7 +48,9 @@ const {chromium,webkit}=require('playwright'),assert=require('node:assert/strict
     const prefs=root+'/.agent-hq/limit-connections.json';
     assert.equal(JSON.parse(fs.readFileSync(prefs)).codex,true);
     await d.getByRole('button',{name:'Done'}).click();
-    await page.reload(); await page.getByRole('button',{name:'Agent setup'}).click();
+    await page.reload(); await page.getByRole('button',{name:'Settings',exact:true}).click();
+    assert.equal(await page.locator('#sidebar #agent-setup').count(),0);
+    await page.getByRole('navigation',{name:'Settings',exact:true}).getByRole('button',{name:'Agent setup'}).click();
     await d.getByRole('checkbox',{name:'Remove owned MCP & hooks'}).check();
     await d.getByRole('checkbox',{name:'Disconnect usage limits'}).check();
     await d.getByRole('checkbox',{name:'Update only selected project'}).check();
@@ -67,7 +71,9 @@ const {chromium,webkit}=require('playwright'),assert=require('node:assert/strict
     const auto=page.waitForResponse(r=>r.url().endsWith('/api/onboarding'));
     await page.reload();const state=await(await auto).json();assert.equal(state.autoprompt,false);
     await d.waitFor({state:'hidden'});
-    await page.getByRole('button',{name:'Agent setup'}).click();
+    await page.getByRole('button',{name:'Settings',exact:true}).click();
+    assert.equal(await page.locator('#sidebar #agent-setup').count(),0);
+    await page.getByRole('navigation',{name:'Settings',exact:true}).getByRole('button',{name:'Agent setup'}).click();
     await d.getByText('MCP already registered; managed separately.').waitFor();
     assert.equal(await d.getByRole('checkbox',{name:'Connect MCP & hooks'}).count(),0);
     assert.equal(await d.getByRole('checkbox',{name:'Remove owned MCP & hooks'}).count(),0);

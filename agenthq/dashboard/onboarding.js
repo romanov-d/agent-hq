@@ -67,6 +67,6 @@ next.onclick=async()=>{
   }catch(e){content.append(E('p',e.message));if(plan){next.hidden=true;close.textContent='Close';plan=null;}}
   finally{busy=false;next.disabled=close.disabled=false;}
 };
-by('agent-setup')?.addEventListener('click',open);
+document.addEventListener('click',e=>{if(e.target.closest?.('#agent-setup'))open();});
 try{if(!localStorage.getItem(key))request().then(s=>{if(s.autoprompt&&!dialog.open)open(s);}).catch(()=>{});}catch(_){}
 })();
