@@ -8,6 +8,7 @@ import argparse
 import json
 import re
 import socket
+import socketserver
 import sqlite3
 import ssl
 import sys
@@ -91,6 +92,12 @@ class LoopbackTLSServer(ThreadingHTTPServer):
         super().__init__(('127.0.0.1', port), handler)
         self.host = '127.0.0.1:%d' % self.server_address[1]
         self.origin = 'https://' + self.host
+
+    def server_bind(self):
+        # The TLS origin is always numeric IPv4 loopback. HTTPServer's
+        # reverse DNS lookup can block startup on hosts without a resolver.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address
 
     def process_request(self, request, client_address):
         # A stalled handshake/read gets a deadline and occupies only a bounded slot.

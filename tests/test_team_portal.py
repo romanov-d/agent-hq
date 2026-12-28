@@ -200,29 +200,37 @@ extendedKeyUsage=serverAuth
         self.assertEqual(self.projects(self.signin('beta',durable['credential']))['projects'][0]['role'],'reviewer')
 
     def test_server_module_entrypoint_real_tls_and_no_legacy_owner_routes(self):
-        self.start()
-        cmd=[sys.executable,'-B','-m','agenthq.team_portal_server','--enable-local-team','--db',str(self.db),
-             '--cert',str(self.cert),'--key',str(self.key),'--port','0','--dashboard']
-        process=subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
-        try:
-            # The public entrypoint prints only the selected ephemeral origin.
-            import select
-            self.assertTrue(select.select([process.stdout],[],[],8)[0])
-            line=process.stdout.readline().strip()
-            self.assertIn('Local team API listening on https://127.0.0.1:',line)
-            port=int(line.split(':')[-1].split(' ')[0])
-            old=(self.port,self.origin)
-            self.port,self.origin=port,'https://127.0.0.1:%d'%port
+        # Only the subprocess serves this test. Trust the fixture certificate
+        # and verify its address before sending a credential.
+        self.context = ssl.create_default_context(cafile=str(self.cert))
+        cmd = [sys.executable, '-B', '-u', '-m', 'agenthq.team_portal_server',
+               '--enable-local-team', '--db', str(self.db), '--cert', str(self.cert),
+               '--key', str(self.key), '--port', '0', '--dashboard']
+        import select
+        with tempfile.TemporaryFile(mode='w+t') as diagnostics:
+            process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=diagnostics, text=True)
             try:
-                self.assertEqual(self._ui_asset('/api/team/ui')[0],200)
-                member=self.signin('alpha',self.orgs['alpha']['credential'])
-                self.assertEqual(self.projects(member)['org_id'],'alpha')
-                # Separate API has no owner path, even while signed into team.
-                self.request('GET','/api/private/projects',session=member,expected=404)
-            finally:self.port,self.origin=old
-        finally:
-            process.terminate(); stdout,stderr=process.communicate(timeout=5)
-            self.assertNotIn(self.orgs['alpha']['credential'],stdout+stderr)
+                self.assertTrue(select.select([process.stdout], [], [], 30)[0],
+                                'TLS entrypoint did not publish its loopback origin within 30s')
+                line = process.stdout.readline().strip()
+                self.assertRegex(line, r'^Local team API listening on https://127\.0\.0\.1:[0-9]+ \(loopback only\)$')
+                self.port = int(line.rsplit(':', 1)[1].split()[0])
+                self.origin = 'https://127.0.0.1:%d' % self.port
+                self.assertEqual(self._ui_asset('/api/team/ui')[0], 200)
+                member = self.signin('alpha', self.orgs['alpha']['credential'])
+                self.assertEqual(self.projects(member)['org_id'], 'alpha')
+                self.request('GET', '/api/private/projects', session=member, expected=404)
+            finally:
+                process.terminate()
+                stdout, _ = process.communicate(timeout=5)
+                diagnostics.seek(0)
+                self.assertNotIn(self.orgs['alpha']['credential'], stdout + diagnostics.read())
+
+    def test_loopback_tls_bind_does_not_require_dns(self):
+        with patch('socket.getfqdn', side_effect=AssertionError('unexpected DNS lookup')):
+            self.start()
+        self.assertEqual(self.server.server_name, '127.0.0.1')
+        self.assertEqual(self.server.server_port, self.port)
 
     def _ui_asset(self, route):
         with closing(http.client.HTTPSConnection('127.0.0.1',self.port,context=self.context,timeout=5)) as client:

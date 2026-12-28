@@ -1,7 +1,8 @@
 # Changelog
 
-## 0.7.1 — 2026-12-27
+## 0.7.1 — 2026-12-28
 
+- Start the loopback TLS server without requiring reverse DNS.
 - Allow parallel browser tabs to load dashboard assets without overflowing the default HTTP connection backlog.
 - Restore non-reaping child observation on macOS builds without Python’s os.waitid binding. Keep ownership checks in place before signaling a process group.
 - Handle signal exits, terminal status codes and plan inspection on Python 3.8.
