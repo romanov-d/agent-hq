@@ -168,6 +168,29 @@ def reap_exit(proc,expected,timeout):
     return code
 
 
+def _darwin_exited_group(proc, error):
+    """Darwin can return EPERM for a group containing only a zombie.
+    Require a separate kernel inventory and the unreaped leader on both sides.
+    No fallback signal, no success for a missing, truncated or ambiguous list.
+    """
+    import errno
+    if sys.platform != 'darwin' or error.errno != errno.EPERM:
+        return False
+    import ctypes
+    try:
+        status = peek_exit(proc)
+        if status is None:
+            return False
+        members = (ctypes.c_int * 32)()
+        lib = ctypes.CDLL('/usr/lib/libproc.dylib')
+        # PROC_PGRP_ONLY = 2. proc_listpids returns bytes, including zombies.
+        size = lib.proc_listpids(2, proc.pid, members, ctypes.sizeof(members))
+        return (size == ctypes.sizeof(ctypes.c_int) and members[0] == proc.pid
+                and peek_exit(proc) == status)
+    except (OSError, AttributeError, LifecycleError):
+        return False
+
+
 def stop_group(proc,timeout=5):
     """One hard stop only after an immediate unreaped direct-child fence.
 
@@ -181,7 +204,13 @@ def stop_group(proc,timeout=5):
         try:need(peek_exit(proc) is not None,"owned group absence unconfirmed")
         except LifecycleError as exc:failure=exc
     except OSError as exc:failure=exc
-    try:code=reap_exit(proc,wait_exit(proc,timeout),timeout)
+    try:
+        # Darwin may return EPERM just before the leader becomes waitable.
+        # Keep its PID reserved through the independent group inventory.
+        expected = wait_exit(proc, timeout)
+        if isinstance(failure, PermissionError) and _darwin_exited_group(proc, failure):
+            failure = None
+        code = reap_exit(proc, expected, timeout)
     except (LifecycleError,OSError,subprocess.TimeoutExpired) as exc:failure=exc;code=None
     if failure is not None:
         raise LifecycleError("owned process-group cleanup unconfirmed") from None

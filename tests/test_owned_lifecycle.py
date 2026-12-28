@@ -188,6 +188,28 @@ class RunnerFenceTests(unittest.TestCase):
 
 
 class OwnedIdentityPreflightTests(unittest.TestCase):
+    def test_denial_requires_independent_inventory_before_reap(self):
+        from unittest.mock import Mock
+        import errno
+        for alone in (False, True):
+            proc = Mock(pid=1234, returncode=None)
+            events = []
+            def inventory(child, error):
+                events.append("inventory")
+                return alone
+            with patch.object(lifecycle, "peek_exit", return_value=None), \
+                 patch.object(os, "killpg", side_effect=PermissionError(errno.EPERM, "denied")) as signal_group, \
+                 patch.object(lifecycle, "wait_exit", side_effect=lambda *a: events.append("exit") or 0), \
+                 patch.object(lifecycle, "_darwin_exited_group", side_effect=inventory), \
+                 patch.object(lifecycle, "reap_exit", side_effect=lambda *a: events.append("reap") or 0):
+                if alone:
+                    self.assertEqual(lifecycle.stop_group(proc), 0)
+                else:
+                    with self.assertRaises(lifecycle.LifecycleError):
+                        lifecycle.stop_group(proc)
+                self.assertEqual(events, ["exit", "inventory", "reap"])
+                signal_group.assert_called_once()
+
     def test_denied_unreaped_identity_never_signals(self):
         from unittest.mock import Mock
         proc=Mock(pid=1234,returncode=None)

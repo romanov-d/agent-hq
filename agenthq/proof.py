@@ -202,7 +202,12 @@ def _run(argv, cwd, env, timeout, limit, retain=False, completion=None, budget=N
                     exit_code=owned_lifecycle.stop_group(proc)
                     exit_scope="owned_group_signal"
                 except (OSError,ValueError,subprocess.SubprocessError) as exc:
-                    reason="proof cancelled; " if isinstance(prior,ProofError) and "cancel" in str(prior) else ""
+                    reason = ""
+                    if isinstance(prior, ProofError):
+                        if "cancel" in str(prior):
+                            reason = "proof cancelled; "
+                        elif "deadline elapsed" in str(prior):
+                            reason = "proof deadline elapsed; "
                     raise ProofError(reason+"owned proof process-group cleanup unconfirmed; review remains open") from exc
         finally:close_pipes()
     budget.check()

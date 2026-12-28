@@ -79,9 +79,9 @@ class RunnerTests(unittest.TestCase):
                     output[:len(pids)] = pids
                     return 4 * len(pids)
                 library.return_value.proc_listpids.side_effect = inventory
-                self.assertIs(runner._darwin_exited_group(proc, denied), expected)
+                self.assertIs(runner.owned_lifecycle._darwin_exited_group(proc, denied), expected)
             peek.side_effect = [0, None]
-            self.assertFalse(runner._darwin_exited_group(proc, denied))
+            self.assertFalse(runner.owned_lifecycle._darwin_exited_group(proc, denied))
 
     def test_observe_keeps_exited_and_signaled_children_waitable(self):
         import signal

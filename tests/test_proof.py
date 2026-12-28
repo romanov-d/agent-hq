@@ -241,7 +241,7 @@ class Proof(unittest.TestCase):
         self.prepare(test="time.sleep(10)")
         with self.assertRaisesRegex(proof.ProofError, "attempt changed"):
             proof.verify_task(self.conn, self.tid, allow_execute=True, expected_attempt_id=self.aid+1)
-        with self.assertRaisesRegex(proof.ProofError, "deadline elapsed"):
+        with self.assertRaisesRegex(proof.ProofError, "^proof deadline elapsed; review remains open$"):
             proof.verify_task(self.conn, self.tid, allow_execute=True, deadline=time.monotonic()+.3,
                               expected_attempt_id=self.aid)
         self.assertEqual(self.evidence(), [])

@@ -238,30 +238,6 @@ def _group_supported():
     return owned_lifecycle.observation_supported() and hasattr(os, "killpg")
 
 
-def _darwin_exited_group(proc, error):
-    """Darwin can return EPERM for a group containing only a zombie.
-    Require a separate kernel inventory and the unreaped leader on both sides.
-    No fallback signal, no success for a missing, truncated or ambiguous list.
-    """
-    import sys
-    import errno
-    if sys.platform != 'darwin' or error.errno != errno.EPERM:
-        return False
-    import ctypes
-    try:
-        status = owned_lifecycle.peek_exit(proc)
-        if status is None:
-            return False
-        members = (ctypes.c_int * 32)()
-        lib = ctypes.CDLL('/usr/lib/libproc.dylib')
-        # PROC_PGRP_ONLY = 2. proc_listpids returns bytes, including zombies.
-        size = lib.proc_listpids(2, proc.pid, members, ctypes.sizeof(members))
-        return (size == ctypes.sizeof(ctypes.c_int) and members[0] == proc.pid
-                and owned_lifecycle.peek_exit(proc) == status)
-    except (OSError, AttributeError, owned_lifecycle.LifecycleError):
-        return False
-
-
 def _stop_group(proc):
     # Only the unreaped Popen leader of our own new session is eligible.
     # A denied group signal is uncertainty, NOT permission for a different
@@ -283,7 +259,7 @@ def _stop_group(proc):
         try:_wait_child(proc,0)
         except (OSError,ValueError,subprocess.SubprocessError) as exc:failure=exc
     except OSError as exc:
-        if not _darwin_exited_group(proc, exc):
+        if not owned_lifecycle._darwin_exited_group(proc, exc):
             failure=exc
     try:
         expected=_wait_child(proc,5)
@@ -345,7 +321,7 @@ class _SignedExpiry:
             except (OSError,ValueError,subprocess.SubprocessError):self.refusal="group_absence_unconfirmed"
             else:self.refusal=None
         except PermissionError as exc:
-            self.refusal=None if _darwin_exited_group(proc, exc) else "group_signal_denied"
+            self.refusal=None if owned_lifecycle._darwin_exited_group(proc, exc) else "group_signal_denied"
         except OSError:
             # Denied group authority is not a reason to try another PID signal.
             self.refusal="group_signal_failed"

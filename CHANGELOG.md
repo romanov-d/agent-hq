@@ -2,6 +2,7 @@
 
 ## 0.7.1 — 2026-12-28
 
+- Verify macOS process group membership before reaping an exiting proof worker. Preserve deadline errors when cleanup is uncertain.
 - Start the loopback TLS server without requiring reverse DNS.
 - Allow parallel browser tabs to load dashboard assets without overflowing the default HTTP connection backlog.
 - Restore non-reaping child observation on macOS builds without Python’s os.waitid binding. Keep ownership checks in place before signaling a process group.
