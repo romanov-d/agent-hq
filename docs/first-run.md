@@ -7,7 +7,7 @@ installation and your own trusted local agents.
 ## Connect from the dashboard
 
 On a fresh profile, the **Agent setup** dialog can identify local providers
-without enabling them. Skip it at any time and reopen it from the sidebar.
+without enabling them. Skip it at any time and reopen it from **Settings → Agent setup**.
 Existing connections and registrations do not trigger another setup prompt.
 
 - **Codex MCP & hooks:** available to the macOS/Linux source installation with

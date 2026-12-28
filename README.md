@@ -251,7 +251,7 @@ The workspace does not require a model account. Optional account-usage reads use
 
 Install and authenticate the official [Codex CLI](https://developers.openai.com/codex/cli/) separately. Keep the cloned Agent HQ repository in a stable location because the local MCP server and hooks refer to its files.
 
-**Option A: managed setup** (macOS/Linux source installation): open **Agent setup** in the dashboard, review the selected changes and confirm. Connect Codex MCP and lifecycle hooks, opt in to quota display, or add managed guidance to one registered project. Setup is optional. On an existing manual registration, Agent HQ will not replace it; on Python 3.8–3.10 it may be unable to inspect an existing TOML configuration safely and will omit the GUI MCP action. [First-run setup and support boundaries](docs/first-run.md).
+**Option A: managed setup** (macOS/Linux source installation): open **Settings → Agent setup** in the dashboard, review the selected changes and confirm. Connect Codex MCP and lifecycle hooks, opt in to quota display, or add managed guidance to one registered project. Setup is optional. On an existing manual registration, Agent HQ will not replace it; on Python 3.8–3.10 it may be unable to inspect an existing TOML configuration safely and will omit the GUI MCP action. [First-run setup and support boundaries](docs/first-run.md).
 
 The equivalent source CLI commands are:
 
