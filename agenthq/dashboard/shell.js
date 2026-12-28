@@ -340,7 +340,7 @@ function installWorkspaceSearch(){
   box.onclick=e=>{if(e.target===box)box.close()};
   trigger.onclick=show;
   document.addEventListener('keydown',e=>{
-    if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!e.altKey&&!e.shiftKey&&!open){
+    if((e.metaKey||e.ctrlKey)&&(e.code==='KeyK'||e.key.toLowerCase()==='k')&&!e.altKey&&!e.shiftKey&&!open){
       e.preventDefault();
       if(box.open)box.close();else show();
     }

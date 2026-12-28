@@ -597,7 +597,7 @@
 .overview .ov-now-item.decision{background:color-mix(in srgb,var(--amber-soft) 44%,var(--panel));border-color:color-mix(in srgb,var(--amber) 24%,var(--line))}
 .overview .ov-now-item.active{background:color-mix(in srgb,var(--accent-soft) 50%,var(--panel));border-color:color-mix(in srgb,var(--accent) 18%,var(--line))}
 .overview .ov-now-item:hover{border-color:var(--accent)}
-.overview .ov-kpis{background:var(--line);border:1px solid var(--line);border-radius:10px;gap:1px;overflow:hidden}
+.overview .ov-kpis{background:var(--line);box-shadow:0 0 0 1px var(--line);border-radius:10px;gap:1px;overflow:hidden}
 .overview .ov-kpi{border-radius:0}
 .overview .card,.workspace .ws-table-wrap,.workspace .ws-metrics,.workspace .pgrid{box-shadow:0 0 0 1px var(--line)}
 .ws-board-heading{justify-content:flex-start}

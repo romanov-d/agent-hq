@@ -95,6 +95,19 @@ async function verifyCell(browser,origin,width,height,theme,engine,out){
   if(out)await p.screenshot({path:path.join(out,`${engine}-${width}x${height}-${theme}-scrolled.png`)});
   if(mobile){await p.keyboard.press('Escape');assert.equal(await p.locator('#sidebar').getAttribute('aria-hidden'),'true');assert.equal(await p.locator('#menu').evaluate(e=>e===document.activeElement),true)}
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  if(mobile){await opened(p,true);await p.click('.jump-trigger')}
+  else await p.keyboard.press('Control+k');
+  await p.fill('.jump input','Tasks');
+  await p.keyboard.press('Enter');
+  await active(p,'Tasks');
+  await p.click('.density');
+  await p.reload();
+  await p.waitForSelector('.ws-tasks.compact');
+  await p.keyboard.press('Control+k');
+  await p.fill('.jump input','no such view or record');
+  assert.equal(await p.locator('#jump-list [role=option]').count(),0);
+  await p.keyboard.press('Escape');
+  assert.equal(await p.locator('.jump').isVisible(),false);
   assert.deepEqual(errors,[]);assert.deepEqual(outside,[]);assert.deepEqual(writes,[]);
   console.log(engine,width,height,theme,'group keyboard/reload/deep link, scroll fixed header/footer/hover passed');
  }finally{await ctx.close()}
